@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.31.1] – 2026-11-28
+
 ### Behoben
 - Ring auf Heute (vor allem im Stil „Sachlich“): Bei großer Systemschrift ragten „übrig“ und „verbraucht“ in den Kreis. Die Schrift passt sich jetzt der Ringgröße an.
 
