@@ -242,6 +242,7 @@ VALIDATORS = {
     "pace": _range(0.1, 1.0),
     "tdee_adjust": lambda v: max(-500, min(500, int(round(float(v) / 50)) * 50)),
     "display": lambda v: "kcal" if v == "kcal" else "points",
+    "carb_unit": lambda v: v if v in ("be", "ke") else "",
     "steps_baseline": _range(0, 20000, int),
     "steps_goal": _range(1000, 40000, int),
     "push_enabled": bool,

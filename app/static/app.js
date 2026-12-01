@@ -48,6 +48,16 @@ const isPoints = () => S.settings.display !== "kcal";
 const unit = () => (isPoints() ? "P" : "kcal");
 function fmtVal(points, kcal) { return isPoints() ? `${num.format(points)} P` : `${num.format(Math.round(kcal))} kcal`; }
 function fmtG(g) { return `${num1.format(g)} g`; }
+// Broteinheiten (12 g KH) oder Kohlenhydrateinheiten (10 g KH), auf halbe Einheiten gerundet.
+// "" wenn aus; 0 nur mit zero = true (Vorschau, Tagessumme).
+const CARB_UNITS = { be: [12, "BE"], ke: [10, "KE"] };
+function carbUnit() { return CARB_UNITS[(S && S.settings || {}).carb_unit] || null; }
+function fmtCU(g, zero = false) {
+  const u = carbUnit(); if (!u) return "";
+  const v = Math.round((g || 0) / u[0] * 2) / 2;
+  return v > 0 || zero ? `${num1.format(v)} ${u[1]}` : "";
+}
+function withCU(text, g, zero) { const cu = fmtCU(g, zero); return cu ? `${text} · ${cu}` : text; }
 function fmtSigned(v) { return v > 0 ? `+${num1.format(v)}` : v < 0 ? `−${num1.format(-v)}` : num1.format(0); }
 function fmtDay(iso, opts = { weekday: "short", day: "2-digit", month: "2-digit" }) {
   return new Date(iso + "T12:00:00").toLocaleDateString("de-DE", opts);
@@ -437,7 +447,7 @@ function planHtml(o, isToday) {
   const carbs = Math.round((o.totals || {}).carbs || 0);
   return `<div class="card" style="padding:12px 16px">
     <div class="spread"><b>🍝 Refeed-Tag</b><small>${val(p.points, p.target)} statt ${val(base.points, base.target)}</small></div>
-    <p class="note">Heute ohne Defizit. Das Mehr am besten aus Kohlenhydraten (Kartoffeln, Reis, Nudeln, Brot, Obst), Eiweiß wie immer, wenig Fett und Alkohol.${carbs ? ` Kohlenhydrate bisher: <b>${carbs} g</b>.` : ""}</p></div>`;
+    <p class="note">Heute ohne Defizit. Das Mehr am besten aus Kohlenhydraten (Kartoffeln, Reis, Nudeln, Brot, Obst), Eiweiß wie immer, wenig Fett und Alkohol.${carbs ? ` Kohlenhydrate bisher: <b>${withCU(`${carbs} g`, carbs)}</b>.` : ""}</p></div>`;
 }
 
 async function endPause(p) {
@@ -798,15 +808,16 @@ async function deleteTemplate(t) {
 function mealHtml(key, label, icon) {
   const list = S.overview.entries.filter(e => e.meal === key);
   const sumP = list.reduce((a, e) => a + e.points, 0), sumK = list.reduce((a, e) => a + (e.kcal || 0), 0);
+  const sumC = list.reduce((a, e) => a + (e.carbs || 0), 0);
   const canCopy = !list.length;
   const tpls = list.length ? [] : (S.templates || []).filter(t => t.meal === key).slice(0, 3);
   return `<div class="card meal"><div class="card-head"><h2>${icon} ${label}</h2>
-      <div class="row nowrap"><span class="sum">${list.length ? fmtVal(sumP, sumK) : ""}</span>
+      <div class="row nowrap"><span class="sum">${list.length ? withCU(fmtVal(sumP, sumK), sumC) : ""}</span>
       ${canCopy ? `<button class="btn icon small-icon" data-copy="${key}" aria-label="${label} von einem anderen Tag übernehmen" title="Von einem anderen Tag übernehmen">↺</button>` : ""}
       ${list.length ? `<button class="btn icon small-icon" data-keep="${key}" aria-label="${label} als Mahlzeit merken" title="Als Mahlzeit merken">☆</button>` : ""}
       <button class="btn icon small-icon" data-add="${key}" aria-label="${label} erfassen">+</button></div></div>
     ${list.length ? `<ul class="list">${list.map(e => `<li class="tap" data-entry="${esc(e.id)}"><span class="dot ${e.ampel}"></span>
-      <div class="bd"><b>${esc(e.name)}</b><div class="meta">${e.portion ? esc(e.portion) + " · " : ""}${fmtG(e.grams)}${isPoints() ? ` · ${Math.round(e.kcal || 0)} kcal` : ""}</div></div>
+      <div class="bd"><b>${esc(e.name)}</b><div class="meta">${e.portion ? esc(e.portion) + " · " : ""}${withCU(`${fmtG(e.grams)}${isPoints() ? ` · ${Math.round(e.kcal || 0)} kcal` : ""}`, e.carbs)}</div></div>
       <span class="val">${e.zero ? `<span class="zero">0 P</span>` : fmtVal(e.points, e.kcal || 0)}</span></li>`).join("")}</ul>`
       : prevHtml(key)}
     ${tpls.length ? `<div class="chips scroll" style="margin-top:8px">${tpls.map(t => `<button class="chip" data-tpl="${esc(t.id)}" data-meal="${key}">⭐ ${esc(t.name)} · ${fmtVal(t.points, t.kcal)}</button>`).join("")}</div>` : ""}</div>`;
@@ -851,7 +862,7 @@ function mealBars(entries) {
   return rows.map(r => {
     const parts = macroKcal(r.s), sum = parts.reduce((a, p) => a + p.kcal, 0) || 1;
     const width = r.s.kcal / max * 100;
-    return `<div class="mbar"><div class="top"><span>${r.icon} ${r.label}</span><b>${num.format(Math.round(r.s.kcal))} kcal</b></div>
+    return `<div class="mbar"><div class="top"><span>${r.icon} ${r.label}</span><b>${withCU(`${num.format(Math.round(r.s.kcal))} kcal`, r.s.carbs)}</b></div>
       <div class="segs" style="width:${width.toFixed(1)}%">${parts.filter(p => p.kcal > 0).map(p =>
         `<i style="flex:${p.kcal.toFixed(1)};background:var(--m-${p.k})" title="${p.label}: ${num.format(Math.round(p.g))} g · ${Math.round(p.kcal / sum * 100)} %"></i>`).join("")}</div></div>`;
   }).join("");
@@ -887,6 +898,7 @@ function reviewHtml() {
   const open = store("fp_review_open");
   return `<details class="card review" id="review"${open === false ? "" : " open"}><summary class="card-head"><h2>📊 Tagesrückblick</h2><small>${list.length} ${list.length === 1 ? "Eintrag" : "Einträge"}</small></summary>
     ${macroHtml(s)}
+    ${carbUnit() ? `<p class="note">Kohlenhydrate ${o.day === S.today ? "bisher" : "am Tag"}: <b>${num.format(Math.round(s.carbs))} g = ${fmtCU(s.carbs, true)}</b> (1 ${carbUnit()[1]} = ${carbUnit()[0]} g).</p>` : ""}
     <h3>Je Mahlzeit</h3>${mealBars(list)}
     <h3>Richtwerte</h3>
     ${targetBars(s, prot, satMax)}
@@ -1609,7 +1621,7 @@ function openAmount(food, meal, entry = null, back = null) {
       ${food.source === "custom" || food.source === "off" ? `<button class="btn block mt" id="edit">Nährwerte bearbeiten</button>` : ""}
       ${food.source === "recipe" ? `<button class="btn block mt" id="edit-recipe">🍲 Gericht bearbeiten</button>` : ""}
       ${food.source === "eatout" ? `<div id="eatout-parts" class="mt"></div>` : ""}
-      <p class="note">Je 100 g: ${Math.round(food.kcal || 0)} kcal · Eiweiß ${num1.format(food.protein || 0)} g · Fett ${num1.format(food.fat || 0)} g (ges. ${num1.format(food.satfat || 0)} g) · KH ${num1.format(food.carbs || 0)} g · Zucker ${num1.format(food.sugar || 0)} g · Ballaststoffe ${num1.format(food.fiber || 0)} g${food.alcohol ? ` · Alkohol ${num1.format(food.alcohol)} g` : ""}${food.code && food.source === "bls" ? ` · BLS ${esc(food.code)}` : ""}</p>
+      <p class="note">Je 100 g: ${Math.round(food.kcal || 0)} kcal · Eiweiß ${num1.format(food.protein || 0)} g · Fett ${num1.format(food.fat || 0)} g (ges. ${num1.format(food.satfat || 0)} g) · KH ${num1.format(food.carbs || 0)} g${carbUnit() && food.carbs >= 1 ? ` (1 ${carbUnit()[1]} = ${num.format(Math.round(carbUnit()[0] / food.carbs * 100))} g)` : ""} · Zucker ${num1.format(food.sugar || 0)} g · Ballaststoffe ${num1.format(food.fiber || 0)} g${food.alcohol ? ` · Alkohol ${num1.format(food.alcohol)} g` : ""}${food.code && food.source === "bls" ? ` · BLS ${esc(food.code)}` : ""}</p>
     </details>`, root => {
     const gi = $("#grams", root);
     if (food.source === "eatout") {
@@ -1627,7 +1639,7 @@ function openAmount(food, meal, entry = null, back = null) {
       grams = parseNum(gi.value) || 0;
       const n = scaleFood(food, grams), p = pointsFor(food, grams);
       $("#pv", root).textContent = isPoints() ? `${p} P` : `${Math.round(n.kcal)} kcal`;
-      $("#pv2", root).textContent = isPoints() ? `${Math.round(n.kcal)} kcal` : (food.zero ? "0 Punkte" : `${p} Punkte`);
+      $("#pv2", root).textContent = withCU(isPoints() ? `${Math.round(n.kcal)} kcal` : (food.zero ? "0 Punkte" : `${p} Punkte`), n.carbs, true);
       $("#nutr", root).innerHTML = [["Eiweiß", n.protein], ["Fett", n.fat], ["KH", n.carbs], ["Zucker", n.sugar], ["Ballast.", n.fiber]]
         .map(([l, v]) => `<div><b>${num1.format(v)}</b>${l}</div>`).join("");
       $("#why", root).innerHTML = food.zero ? "0-Punkte-Lebensmittel: frisches Obst und Gemüse zählen nicht." :
@@ -2431,7 +2443,7 @@ async function viewStats() {
     <div class="card"><div class="card-head"><h2>🥗 Nährstoffe</h2><small>Ø pro erfasstem Tag</small></div>
       ${none ? `<div class="empty">Noch kein abgeschlossener Tag.</div>` : `${hbar("Eiweiß", a.protein, protTarget, "g", `Richtwert ≈ ${protTarget} g (1 g je kg) – macht satt und schützt die Muskeln`)}
       ${hbar("Ballaststoffe", a.fiber, fibTarget, "g", "Richtwert 30 g (DGE)")}
-      ${hbar("Fett", a.fat, null, "g")}${hbar("Kohlenhydrate", a.carbs, null, "g")}
+      ${hbar("Fett", a.fat, null, "g")}${hbar("Kohlenhydrate", a.carbs, null, "g", fmtCU(a.carbs) ? `≈ ${fmtCU(a.carbs)}` : "")}
       <p class="note">Ø ${num.format(a.kcal)} kcal pro Tag.</p>`}</div>
     <div class="card"><div class="card-head"><h2>🚦 Energiedichte</h2><small>Anteil an den kcal</small></div>
       <div class="stack"><i style="width:${d.ampel.green * 100}%;background:var(--good)"></i><i style="width:${d.ampel.yellow * 100}%;background:var(--warn)"></i><i style="width:${d.ampel.red * 100}%;background:var(--bad)"></i></div>
@@ -2725,6 +2737,9 @@ async function viewMore() {
       <label class="f mt"><span>Stil (nur dieses Gerät)</span></label>
       ${chipGroup("style", [["lebendig", "Lebendig"], ["sachlich", "Sachlich"]], savedStyle())}
       <p class="note">Lebendig: bunte Emojis, runde Formen. Sachlich: Linien-Icons, klare Kanten, ruhige Farben. Hell und Dunkel gibt es in beiden.</p>
+      <label class="f mt"><span>Kohlenhydrate zusätzlich als</span></label>
+      ${chipGroup("carb_unit", [["", "Aus"], ["be", "BE (12 g)"], ["ke", "KE (10 g)"]], s.carb_unit || "")}
+      <p class="note">Broteinheit (BE) = 12 g, Kohlenhydrateinheit (KE) = 10 g verwertbare Kohlenhydrate, auf halbe Einheiten gerundet. Steht dann bei jedem Eintrag, jeder Mahlzeit, im Tagesrückblick und beim Erfassen. Die Werte sind Schätzungen aus Datenbank und Portionsgrößen, zum Insulin-Dosieren höchstens eine Orientierung.</p>
       <details class="more mt"><summary>So rechnet FitPath</summary>
         <p class="note"><b>Punkte je Eintrag</b> = kcal ÷ 35 + gesättigtes Fett ÷ 4 + Zucker ÷ 10 + Alkohol ÷ 8 − Eiweiß ÷ 10 − Ballaststoffe ÷ 5 (Gramm, nie unter 0, gerundet). Eiweiß und Ballaststoffe machen satt und senken die Punkte, Zucker, gesättigtes Fett und Alkohol erhöhen sie.</p>
         <p class="note"><b>0 Punkte</b>: frisches Obst und Gemüse, Pilze, Sprossen, gegarte Hülsenfrüchte (nicht Saft, Trockenobst, Konserven mit Zucker). Pro Lebensmittel änderbar.</p>
@@ -2790,6 +2805,10 @@ async function viewMore() {
       return;                                            // Icons tauscht iconize über queueFit (bindChips)
     }
     if (group === "refeed") return saveRefeed(val.map(Number));
+    if (group === "carb_unit") {
+      try { S = await api("/api/settings", { method: "PUT", body: { carb_unit: val } }); } catch (e) { return toast(e.message); }
+      return toast(val ? `Kohlenhydrate auch in ${CARB_UNITS[val][1]}` : "BE/KE aus");
+    }
     if (group === "fast_mode") {
       try { S = await api("/api/settings", { method: "PUT", body: { fast_mode: val } }); } catch (e) { return toast(e.message); }
       $("#fast-more").hidden = !val; fastEnd();

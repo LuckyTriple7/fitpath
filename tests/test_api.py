@@ -105,6 +105,12 @@ def test_flow():
     assert "ingest_secret" not in st["settings"]
     assert c.get("/api/export").status_code == 200
 
+    # BE/KE: Standard aus, nur be/ke erlaubt; Einträge liefern die Kohlenhydrate mit
+    assert st["settings"]["carb_unit"] == ""
+    assert c.put("/api/settings", headers=H, json={"carb_unit": "ke"}).json()["settings"]["carb_unit"] == "ke"
+    assert c.put("/api/settings", headers=H, json={"carb_unit": "xy"}).json()["settings"]["carb_unit"] == ""
+    assert all("carbs" in e for e in st["overview"]["entries"])
+
     # Gerät umbenennen
     dev = c.get("/api/devices").json()[0]
     assert c.put(f"/api/devices/{dev['id']}", headers=H, json={"name": "  PC  "}).status_code == 200

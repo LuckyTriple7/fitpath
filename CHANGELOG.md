@@ -6,6 +6,9 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Broteinheiten / Kohlenhydrateinheiten** (Mehr → Anzeige, Standard aus): Kohlenhydrate zusätzlich als BE (12 g) oder KE (10 g), auf halbe Einheiten gerundet. Sie stehen bei jedem Eintrag, in der Summe jeder Mahlzeit, im Tagesrückblick (Tagessumme und je Mahlzeit), in der Vorschau beim Erfassen, auf der Refeed-Karte und in der Statistik (Ø pro Tag). Unter „Mehr zu diesem Lebensmittel“ steht, wie viel Gramm eine Einheit sind. Gespeichert wird die Einstellung für alle Geräte.
+
 ## [0.31.1] – 2026-11-28
 
 ### Behoben

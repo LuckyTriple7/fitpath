@@ -160,6 +160,7 @@ DEFAULTS = {
     "pauses": [],               # [{start, end, kind: urlaub | erhaltung}]
     # Anzeige
     "display": "points",        # points | kcal
+    "carb_unit": "",            # "" | be (12 g KH) | ke (10 g KH), nur Anzeige
     "steps_baseline": 5000,     # Schritte, die der Aktivitätsfaktor schon abdeckt
     "steps_goal": 8000,
     # Health Connect (Life Dashboard Companion)
