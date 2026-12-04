@@ -6,6 +6,9 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Behoben
+- Image-Build für 0.32.1 schlug fehl: opentelemetry-api 1.46.0 (von fastapi mitgezogen) passt nicht zu fastapi 0.165.0. Die Version ist jetzt auf 1.45.3 festgelegt.
+
 ## [0.32.1] – 2026-12-04
 
 ### Geändert
