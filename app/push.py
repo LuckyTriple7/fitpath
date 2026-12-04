@@ -119,7 +119,7 @@ def fasting_push(conn, s: dict, loc: datetime, last, phase: str) -> bool:
         op, cl = fasting.window(s, d)
         if phase == "open" and op <= loc < op + timedelta(hours=1) and _log(conn, "fast", f"fast_open:{d}"):
             h = (loc - last).total_seconds() / 3600 if last else None
-            body = (f"{int(h)} Stunden gefastet, geschafft! Guten Appetit." if h is not None and h >= fasting.hours(s) - fasting.TOLERANCE_H
+            body = (f"{int(h)} Stunden gefastet, geschafft. Guten Appetit" if h is not None and h >= fasting.hours(s) - fasting.TOLERANCE_H
                     else f"Ab jetzt bis {cl.strftime('%H:%M')} darfst du essen.")
             send(conn, "Essensfenster offen", body, "/#heute", "fast")
             return True

@@ -922,7 +922,7 @@ function targetBars(s, prot, satMax) {
     ${limitBar("Salz", s.salt, 6, "max", "DGE-Obergrenze")}`;
 }
 function tipsHtml(tips) {
-  return tips.length ? `<ul class="tips">${tips.map(t => `<li>${t}</li>`).join("")}</ul>` : `<p class="note">Alles im grünen Bereich – gute Balance! 👍</p>`;
+  return tips.length ? `<ul class="tips">${tips.map(t => `<li>${t}</li>`).join("")}</ul>` : `<p class="note">Alles im grünen Bereich – gute Balance 👍</p>`;
 }
 
 /* ---------- Wochenrückblick (review.py) ---------- */
@@ -1269,10 +1269,10 @@ function pendingCelebrations() {
   if (!seen) { store("fp_seen", now); return []; }   // erster Start: nichts nachholen
   const out = [];
   unlocked.filter(id => !seen.unlocked.includes(id)).forEach(id => {
-    const b = m.badges.find(x => x.id === id); out.push({ icon: b.icon, title: b.title, text: "Neues Abzeichen!" });
+    const b = m.badges.find(x => x.id === id); out.push({ icon: b.icon, title: b.title, text: "Neues Abzeichen" });
   });
-  if (m.xp.level > (seen.level || 1)) out.push({ icon: "🌱", title: `Level ${m.xp.level}: ${m.xp.name}`, text: "Du kommst voran. Weiter so!" });
-  if (ch && !(seen.challenges || []).includes(ch)) out.push({ icon: "🏁", title: "Challenge geschafft!", text: `${m.challenge.title} · +${m.challenge.xp} XP` });
+  if (m.xp.level > (seen.level || 1)) out.push({ icon: "🌱", title: `Level ${m.xp.level}: ${m.xp.name}`, text: "Du kommst voran" });
+  if (ch && !(seen.challenges || []).includes(ch)) out.push({ icon: "🏁", title: "Challenge geschafft", text: `${m.challenge.title} · +${m.challenge.xp} XP` });
   store("fp_seen", { unlocked, level: Math.max(now.level, seen.level || 1), challenges: [...new Set([...(seen.challenges || []), ...now.challenges])].slice(-30) });
   return out;
 }
@@ -1405,7 +1405,7 @@ function openSOS() {
       if (!left) { clearInterval(timer); vibrate([100, 50, 100]); $("#sos-tip", root).textContent = "Zehn Minuten geschafft – die Welle ist vorbei. Wie geht's dir jetzt?"; }
     }, 1000);
     sheetCleanup = () => clearInterval(timer);
-    $("#sos-ok", root).onclick = async () => { await save(true); swapCat = null; closeSheet(); viewToday(); toast("Stark! +15 XP 💪"); celebrate(pendingCelebrations()); };
+    $("#sos-ok", root).onclick = async () => { await save(true); swapCat = null; closeSheet(); viewToday(); toast("Durchgehalten · +15 XP 💪"); celebrate(pendingCelebrations()); };
     $("#sos-ate", root).onclick = async () => { await save(false); closeSheet(); viewToday(); toast("Kein Drama. Trag's ein, dann bleibt die Übersicht ehrlich."); openAdd("snack", food ? food.search : ""); };
   });
 }
@@ -1450,8 +1450,8 @@ function bmiHtml(weights) {
   const series = weights.map(w => ({ day: w.day, bmi: Math.round(w.trend / (h * h) * 10) / 10 }));
   const n25 = (25 * h * h).toFixed(1).replace(".", ",");
   return `<div class="card"><div class="card-head"><h2>📏 BMI</h2><small>Größe ${num.format(S.settings.height_cm)} cm</small></div>
-    <div class="spread"><div><div style="font-size:2rem;font-weight:800">${num1.format(bmi)}</div><small style="color:${c[3]}">${c[2]}</small></div>
-      ${goalBmi ? `<div style="text-align:right"><div style="font-size:1.2rem;font-weight:700">${num1.format(goalBmi)}</div><small class="muted">beim Zielgewicht ${num1.format(b.goal)} kg</small></div>` : ""}</div>
+    <div class="spread"><div><div style="font-size:2rem;font-weight:600">${num1.format(bmi)}</div><small style="color:${c[3]}">${c[2]}</small></div>
+      ${goalBmi ? `<div style="text-align:right"><div style="font-size:1.2rem;font-weight:600">${num1.format(goalBmi)}</div><small class="muted">beim Zielgewicht ${num1.format(b.goal)} kg</small></div>` : ""}</div>
     <div class="bmi-scale">${seg}<b style="left:${pos(bmi)}%"></b>${goalBmi ? `<u style="left:${pos(goalBmi)}%"></u>` : ""}</div>
     <div class="spread note" style="font-size:.72rem"><span>15</span><span>18,5</span><span>25</span><span>30</span><span>35</span><span>40</span></div>
     ${series.length >= 2 ? chartBMI(series) : ""}
@@ -1781,7 +1781,7 @@ function openRecipe(rec, meal, done = null) {
       }
       $("#r-serv", root).textContent = num1.format(servings);
       $("#r-sum", root).innerHTML = items.length ? `<small class="muted">Pro Portion (${num.format(Math.round(total / servings))} g)</small>
-        <div style="font-size:1.8rem;font-weight:800">${known ? (isPoints() ? `${Math.floor(pts / servings + 0.5)} P` : `${Math.round(kcal / servings)} kcal`) : "…"}</div>
+        <div style="font-size:1.8rem;font-weight:600">${known ? (isPoints() ? `${Math.floor(pts / servings + 0.5)} P` : `${Math.round(kcal / servings)} kcal`) : "…"}</div>
         <small>${known ? `${Math.round(kcal / servings)} kcal · ganzes Gericht ${num.format(Math.round(kcal))} kcal` : "wird nach dem Speichern berechnet"}</small>` : `<small class="muted">Zutaten hinzufügen</small>`;
     };
     // Zutaten eines vorhandenen Gerichts für die Vorschau laden
@@ -1873,7 +1873,7 @@ function openRecipeImport(prop, meal) {
       const site = prop.nutrition && prop.nutrition.kcal ? (prop.nutrition_scope === "total" ? prop.nutrition.kcal / servings : prop.nutrition.kcal) : null;
       const ours = kcal / servings, diff = site ? Math.round((ours - site) / site * 100) : null;
       $("#i-sum", root).innerHTML = `<small class="muted">Pro Portion</small>
-        <div style="font-size:1.8rem;font-weight:800">${isPoints() ? `${Math.floor(pts / servings + .5)} P` : `${Math.round(ours)} kcal`}</div>
+        <div style="font-size:1.8rem;font-weight:600">${isPoints() ? `${Math.floor(pts / servings + .5)} P` : `${Math.round(ours)} kcal`}</div>
         <small>${Math.round(ours)} kcal laut Zuordnung${site ? ` · ${Math.round(site)} kcal laut ${esc(host)} (${diff > 0 ? "+" : ""}${diff} %)` : ""}</small>
         ${site && Math.abs(diff) > 25 ? `<p class="note" style="color:var(--warn)">Größere Abweichung – Mengen oder Portionen prüfen.</p>` : ""}`;
     };
@@ -1955,7 +1955,7 @@ function showProposals(root, d, meal) {
           : `<div class="meta">Nichts Passendes gefunden („${esc(it.search)}“) – bitte über die Suche erfassen.</div>`}</div>
       ${it.candidates.length ? `${decField(`data-gr="${i}" style="width:84px;flex:none;text-align:right"`, numIn.format(it.grams))}<span class="muted">g</span>
         <span class="val" data-pv="${i}"></span>` : ""}</li>`).join("")}</ul>
-    <div class="card" style="text-align:center"><small class="muted">Zusammen</small><div style="font-size:1.6rem;font-weight:800" id="t-sum"></div></div>
+    <div class="card" style="text-align:center"><small class="muted">Zusammen</small><div style="font-size:1.6rem;font-weight:600" id="t-sum"></div></div>
     <button class="btn primary block" id="t-save">Erfassen</button>`;
   bindChips(out);
   const pick = i => d.items[i].candidates[+($(`[data-c="${i}"]`, out) || { value: 0 }).value];
@@ -2363,7 +2363,7 @@ async function viewWeight() {
   const b = S.body;
   view.innerHTML = `<div class="card hero">
       <div class="label muted">Trendgewicht</div>
-      <div style="font-size:2.6rem;font-weight:800">${b.trend ? num1.format(b.trend) + " kg" : "–"}</div>
+      <div style="font-size:2.6rem;font-weight:600">${b.trend ? num1.format(b.trend) + " kg" : "–"}</div>
       <small>${b.weight ? `Waage zuletzt ${num1.format(b.weight)} kg (${fmtDay(b.day)})` : "Noch kein Wiegewert"}</small>
       <div class="tiles three mt">
         <div class="tile"><div class="v">${fmtSigned(-(b.lost || 0))}</div><div class="l">kg seit Start</div></div>
@@ -2500,7 +2500,7 @@ function adaptiveHtml(a, P) {
   const diff = a.suggested - a.adjust;
   const effect = P ? `${a.points_new} statt ${a.points_now} Punkte` : `Ziel ${num.format(a.target_new)} statt ${num.format(a.target_now)} kcal`;
   return `<div class="card">${head}
-    <div class="spread"><div><div style="font-size:1.8rem;font-weight:800">≈ ${num.format(a.real)} kcal</div><small>pro Tag, ± ${num.format(a.error)} kcal</small></div>
+    <div class="spread"><div><div style="font-size:1.8rem;font-weight:600">≈ ${num.format(a.real)} kcal</div><small>pro Tag, ± ${num.format(a.error)} kcal</small></div>
       <span class="pill ${conf}">Sicherheit ${a.confidence}</span></div>
     <p class="note">Ø ${num.format(a.intake)} kcal gegessen an ${a.logged} von ${a.days} Tagen, Gewicht ${fmtSigned(a.kg_per_week)} kg pro Woche. FitPath rechnet bisher mit ${num.format(now)} kcal (Formel ${num.format(a.model)}${a.adjust ? `, Korrektur ${a.adjust > 0 ? "+" : "−"}${num.format(Math.abs(a.adjust))}` : ""}${a.activity ? `, Aktivität ${num.format(a.activity)}` : ""}).</p>
     ${a.suggest ? `<button class="btn primary block" id="adj-apply">Budget anpassen: ${diff > 0 ? "+" : "−"}${num.format(Math.abs(diff))} kcal pro Tag (${effect})</button>`
@@ -2949,7 +2949,7 @@ function bindGoals(root) {
     $("#g-act-hint", root).textContent = lv[String(v.activity)] || "";
     try {
       const p = await api("/api/budget/preview", { method: "POST", body: v });
-      $("#g-prev", root).innerHTML = `<small class="muted">Dein Tagesbudget</small><div style="font-size:2rem;font-weight:800">${p.points} Punkte</div>
+      $("#g-prev", root).innerHTML = `<small class="muted">Dein Tagesbudget</small><div style="font-size:2rem;font-weight:600">${p.points} Punkte</div>
         <small>≈ ${num.format(p.target)} kcal · Bedarf ${num.format(p.tdee)} kcal${p.deficit ? ` · Defizit ${num.format(p.deficit)} kcal ≈ ${num1.format(p.pace)} kg/Woche` : ""}</small>
         ${p.floor_hit ? `<p class="note">Untergrenze ${num.format(p.floor)} kcal greift.</p>` : ""}`;
     } catch (e) { $("#g-prev", root).innerHTML = `<small class="muted">${esc(e.message)}</small>`; }

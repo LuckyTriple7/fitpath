@@ -6,6 +6,9 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Ruhigere Optik in beiden Stilen: kein Farbschleier hinter dem Ring und kein Leuchten am Erfassen-Knopf (Stil „Lebendig“), Schrift höchstens halbfett, Abstände einheitlich, die Feier-Karte blendet ruhig ein statt zu federn. Motivations- und Benachrichtigungstexte ohne Ausrufezeichen.
+
 ## [0.32.0] – 2026-12-01
 
 ### Neu
