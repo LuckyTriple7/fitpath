@@ -71,8 +71,9 @@ def check(secret: str | None, body: bytes, signature: str | None, authorization:
         if not signature.startswith("sha256="):
             return "Signatur in unbekanntem Format"
         expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-        # als Bytes vergleichen: compare_digest wirft bei Nicht-ASCII-Strings TypeError
-        if hmac.compare_digest(expected.encode(), signature[7:].strip().lower().encode()):
+        # als Bytes vergleichen: compare_digest wirft bei Nicht-ASCII-Strings TypeError.
+        # Nicht in Kleinbuchstaben wandeln: das Protokoll verlangt Großbuchstaben-Hex abzulehnen.
+        if hmac.compare_digest(expected.encode(), signature[7:].strip().encode()):
             return None
         return "Signatur passt nicht – Geheimnis in Life Dashboard stimmt nicht mit FitPath überein"
     if authorization and authorization.lower().startswith("bearer "):

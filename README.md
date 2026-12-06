@@ -151,6 +151,7 @@ Die Suche läuft im Speicher, nicht per Datenbank-Volltext: Deutsche Komposita t
 ## Health Connect
 
 Schritte, Gewicht und Körperfett schickt die Android-App **Life Dashboard Companion** (F-Droid, MIT, Repo `owen282000/life-dashboard-companion-app`) direkt an FitPath, ohne Home Assistant.
+Auf dem iPhone sendet die App **Life Dashboard** (App Store, Repo `owen282000/life-dashboard-companion-app-ios`) dieselben Daten aus Apple Health, gekoppelt über denselben QR-Code (mit echtem iPhone noch nicht getestet).
 
 1. In Life Dashboard Health-Connect-Zugriff für Schritte, Training (Exercise), Gewicht, Körperfett, aktive Kalorien erlauben.
 2. In FitPath **Mehr → Health Connect → Einrichten** (später **Koppeln**). Am PC erscheint ein QR-Code: mit der Handy-Kamera oder in Life Dashboard unter **Add destination → Scan a pairing code** scannen. Ist FitPath auf dem Handy offen, öffnet **In Life Dashboard öffnen** die Kopplung direkt. Dort **Pair** tippen.
@@ -160,6 +161,8 @@ Schritte, Gewicht und Körperfett schickt die Android-App **Life Dashboard Compa
 Das Geheimnis (43 Zeichen) von Hand abzutippen geht unter **Von Hand eintragen**, ist aber fehleranfällig (falsches Zeichen = 401). Der Koppel-Link folgt `docs/pairing.md` von Life Dashboard (`https://owen282000.github.io/life-dashboard-companion-app/pair#v=1&url=…&secret=…`, alles im Fragment, das nie an einen Server geht); der QR-Code entsteht serverseitig mit `segno`. Abgelehnte Lieferungen landen mit Grund (keine Signatur, Signatur passt nicht, kein Geheimnis eingerichtet) in `ingest_log` und unter **Letzte Lieferungen**; die 401-Antwort nennt den Grund ebenfalls.
 
 Technik (`app/ingest.py`): Signatur `X-Signature: sha256=<HMAC-SHA256>` über den rohen Body; alternativ `Authorization: Bearer <Geheimnis>` als eigener Header. Schritte kommen aus `daily_totals` (Aggregat-API von Health Connect, keine Doppelzählung von Handy und Uhr); für ein Datum gilt die Lieferung mit der höchsten `sequence`, eine schon verarbeitete `sequence` wird übersprungen. `weight` und `body_fat` werden über ihre `uuid` gespeichert, `deleted_records` entfernt sie wieder. Trainingseinheiten kommen aus `exercise` (Sportart über `name`, sonst die Typnummer; Dauer aus `duration_seconds`, unter 3 Minuten wird ignoriert) und werden über ihre `uuid` in der Tabelle `workouts` gespeichert. Die letzten Lieferungen (14 Tage, Rohdaten gekürzt auf 32 KB) stehen in der Tabelle `ingest_log` und unter **Mehr → Health Connect → Letzte Lieferungen**.
+
+Das Format ist als [Life Dashboard Protocol](https://github.com/owen282000/life-dashboard-protocol) offen beschrieben. `tests/test_protocol.py` schickt dessen offizielle Testfälle der Stufe MUST (Version 1.3.0, Datei in `tests/vectors/`) an den Webhook und prüft die Antwortcodes. Was FitPath speichert, prüft der Test nicht.
 
 Größe: Eine Lieferung kann einige MB haben (vor allem beim Nachladen der Vergangenheit). FitPath nimmt bis 12 MB an. Zeigt das Zustellprotokoll der App `413`, im Reverse Proxy die erlaubte Größe erhöhen (z. B. `client_max_body_size 16m;`).
 
