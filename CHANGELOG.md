@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.32.3] – 2026-12-06
+
 ### Hinzugefügt
 - Test gegen die offiziellen Testfälle des Life Dashboard Protocol 1.3.0 (MUST-Stufe), läuft in der CI mit.
 - README: Daten vom iPhone über die iOS-App von Life Dashboard (Apple Health).
