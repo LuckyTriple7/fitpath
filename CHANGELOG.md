@@ -6,6 +6,13 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Behoben
+- Nach Handywechsel, Neuinstallation von Life Dashboard oder Umstieg aufs iPhone kamen keine Schritte mehr an: Der Zähler `sequence` beginnt dann wieder bei 1. Tagessummen richten sich jetzt nach dem Zeitpunkt der Lieferung, doppelte Lieferungen werden an ihrem Inhalt erkannt.
+- Abgelehnte Webhook-Anfragen werden je Absender gezählt. Bisher konnte ein Fremder mit 20 falschen Anfragen pro Minute auch das eigene Handy aussperren.
+- Offline gespeicherte Einträge: Ein ungültiger Eintrag blockierte die ganze Warteschlange, ab dem 201. Eintrag gingen Einträge verloren.
+- Der Export enthält jetzt auch die eigenen Gerichte.
+- Derselbe unbekannte Barcode zweimal kurz nacheinander gescannt ergab einen Fehler.
+
 ## [0.32.3] – 2026-12-06
 
 ### Hinzugefügt

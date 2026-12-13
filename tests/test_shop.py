@@ -63,3 +63,22 @@ def test_busy_tells_how_long_to_wait(monkeypatch):
     assert r["status"] == "busy" and 1 <= r["retry"] <= 11 and r["limit"] == foods.OFF_PER_MINUTE
     foods._off_calls.clear()
     c.__exit__(None, None, None)
+
+
+def test_same_code_twice_at_once(monkeypatch):
+    """Zwei parallele Scans desselben Codes: der zweite findet die schon gespeicherte Zeile statt 500."""
+    with db.connect() as conn:
+        conn.execute("DELETE FROM foods WHERE source = 'off'")
+    foods._off_calls.clear()
+    product = {"product_name": "Skyr", "nutriments": {"energy-kcal_100g": 63, "proteins_100g": 11}}
+
+    def slow_get(*a, **kw):     # während die Abfrage läuft, speichert der erste Scan schon
+        with db.connect() as other:
+            other.execute("INSERT INTO foods (source, code, name, kcal, created, updated) "
+                          "VALUES ('off', '4000000000024', 'Skyr', 63, 'x', 'x')")
+        return Resp(product)
+    monkeypatch.setattr(httpx2, "get", slow_get)
+    with db.connect() as conn:
+        r = foods.barcode(conn, "4000000000024")
+        assert r["status"] == "found" and r["food"]["name"] == "Skyr"
+        assert conn.execute("SELECT COUNT(*) FROM foods WHERE code = '4000000000024'").fetchone()[0] == 1

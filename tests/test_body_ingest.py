@@ -53,22 +53,23 @@ def test_apply_payload_and_dedupe():
     with db.connect() as conn:
         for table in ("body", "activity", "ingest_log"):
             conn.execute(f"DELETE FROM {table}")
-        r = ingest.apply(conn, PAYLOAD, json.dumps(PAYLOAD).encode())
+        raw = json.dumps(PAYLOAD).encode()
+        r = ingest.apply(conn, PAYLOAD, raw)
         assert r["days"] == 2 and r["weight"] == 1 and r["body_fat"] == 1
-        # gleiche sequence nochmal: wird übersprungen
-        assert ingest.apply(conn, PAYLOAD)["duplicate"]
+        # dieselbe Lieferung (gleiche Bytes) nochmal: wird übersprungen
+        assert ingest.apply(conn, PAYLOAD, raw)["duplicate"]
         a = {x["day"]: dict(x) for x in conn.execute("SELECT * FROM activity")}
         assert a["2026-11-17"]["steps"] == 9874
         w = conn.execute("SELECT * FROM body WHERE kind = 'weight'").fetchone()
         # 23:30 UTC ist in Berlin schon der 18.
         assert w["day"] == "2026-11-18" and w["value"] == 92.4
 
-        # neuere Lieferung aktualisiert den laufenden Tag, ältere nicht
-        newer = {**PAYLOAD, "sequence": 102, "daily_totals": [{"date": "2026-11-18", "steps": 5000}],
-                 "weight": [], "body_fat": []}
+        # neuere Lieferung aktualisiert den laufenden Tag, eine später ankommende ältere nicht
+        newer = {**PAYLOAD, "sequence": 102, "timestamp": "2026-11-18T09:00:00Z",
+                 "daily_totals": [{"date": "2026-11-18", "steps": 5000}], "weight": [], "body_fat": []}
         ingest.apply(conn, newer)
-        older = {**PAYLOAD, "sequence": 101, "daily_totals": [{"date": "2026-11-18", "steps": 3000}],
-                 "weight": [], "body_fat": []}
+        older = {**PAYLOAD, "sequence": 101, "timestamp": "2026-11-18T08:00:00Z",
+                 "daily_totals": [{"date": "2026-11-18", "steps": 3000}], "weight": [], "body_fat": []}
         ingest.apply(conn, older)
         steps = conn.execute("SELECT steps FROM activity WHERE day = '2026-11-18'").fetchone()[0]
         assert steps == 5000
@@ -167,3 +168,21 @@ def test_dedupe_existing_twins():
         left = conn.execute("SELECT kind, source, ext_id FROM body ORDER BY id").fetchall()
         assert [tuple(x) for x in left] == [("weight", "hc", "a"), ("weight", "manual", None), ("fat", "hc", "f")]
         assert db.dedupe_body(conn) == 0
+
+
+def test_new_phone_starts_sequence_again():
+    """Handywechsel oder iPhone: sequence beginnt bei 1, die Lieferungen gelten trotzdem."""
+    with db.connect() as conn:
+        for table in ("activity", "ingest_log"):
+            conn.execute(f"DELETE FROM {table}")
+        old = {"source": "health_connect", "sequence": 900, "timestamp": "2026-11-18T08:00:00Z",
+               "daily_totals": [{"date": "2026-11-18", "steps": 4000}]}
+        ingest.apply(conn, old, json.dumps(old).encode())
+        new = {"source": "healthkit_ios", "sequence": 900, "timestamp": "2026-11-18T12:00:00Z",
+               "daily_totals": [{"date": "2026-11-18", "steps": 7000}]}
+        r = ingest.apply(conn, new, json.dumps(new).encode())
+        assert not r.get("duplicate")                      # gleiche Nummer, andere Lieferung
+        first = {**new, "sequence": 1, "timestamp": "2026-11-18T13:00:00Z",
+                 "daily_totals": [{"date": "2026-11-18", "steps": 7500}]}
+        ingest.apply(conn, first, json.dumps(first).encode())
+        assert conn.execute("SELECT steps FROM activity WHERE day = '2026-11-18'").fetchone()[0] == 7500

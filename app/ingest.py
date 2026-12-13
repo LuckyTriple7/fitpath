@@ -1,12 +1,15 @@
 """Health-Connect-Daten von Life Dashboard Companion (Webhook).
 
 Format laut docs/webhook.md im Repo owen282000/life-dashboard-companion-app:
-- POST, JSON, `source: health_connect`, `sequence` je Installation steigend.
+- POST, JSON, `source: health_connect` (iPhone: `healthkit_ios`), `timestamp` = Zeitpunkt der Lieferung.
 - Signatur `X-Signature: sha256=<hex HMAC-SHA256(secret, roher Body)>`.
   Alternativ akzeptiert FitPath `Authorization: Bearer <secret>` (eigener Header in der App).
 - `daily_totals`: je lokalem Tag Schritte, aktive/gesamte kcal, Strecke, über die
   Aggregat-API von Health Connect ohne Doppelzählung von Handy und Uhr. Für ein
-  Datum gilt der Wert aus der Lieferung mit der höchsten `sequence`.
+  Datum gilt der Wert aus der Lieferung mit dem neuesten `timestamp`. `sequence` zählt nur je
+  Installation und beginnt nach Handywechsel wieder bei 1; alle Handys teilen sich eine Adresse,
+  deshalb vergleicht FitPath es nicht (Life Dashboard Protocol, behaviour.md R32).
+- Dieselbe Lieferung zweimal (gleiche Bytes) wird übersprungen.
 - `weight` (kilograms, time, uuid), `body_fat` (percentage, time, uuid).
 - `deleted_records`: [{type, uuid}] – Gewicht/Körperfett mit dieser uuid entfernen.
   Dieselbe Messung von mehreren Apps (eigene uuids) wird nur einmal gespeichert, siehe db.body_twin.
@@ -88,23 +91,27 @@ def verify(secret: str | None, body: bytes, signature: str | None, authorization
 
 
 _deny_lock = threading.Lock()
-_denied: list = []          # Zeitpunkte der Ablehnungen der letzten Minute
+_denied: dict = {}          # IP → Zeitpunkte der Ablehnungen der letzten Minute (je IP: ein Fremder sperrt nicht das Handy)
 _deny_logged = [0.0, 0]     # letzter Protokolleintrag, seitdem nicht protokolliert
 
 
-def too_many_denied() -> bool:
+def too_many_denied(ip: str) -> bool:
     with _deny_lock:
         now = time.monotonic()
-        while _denied and now - _denied[0] > 60:
-            _denied.pop(0)
-        return len(_denied) >= DENY_PER_MINUTE
+        for key in list(_denied):
+            calls = _denied[key]
+            while calls and now - calls[0] > 60:
+                calls.pop(0)
+            if not calls:
+                del _denied[key]
+        return len(_denied.get(ip, [])) >= DENY_PER_MINUTE
 
 
-def log_denied(conn, reason: str, size: int) -> None:
+def log_denied(conn, reason: str, size: int, ip: str) -> None:
     """Ablehnung zählen; ins Protokoll nur einmal pro Minute (sonst ließe sich die DB fluten)."""
     with _deny_lock:
         now = time.monotonic()
-        _denied.append(now)
+        _denied.setdefault(ip, []).append(now)
         if _deny_logged[0] and now - _deny_logged[0] < DENY_LOG_SECONDS:
             _deny_logged[1] += 1
             return
@@ -115,10 +122,10 @@ def log_denied(conn, reason: str, size: int) -> None:
     _log(conn, "denied", None, summary)
 
 
-def _log(conn, kind: str, seq, summary: dict, raw: bytes | None = None) -> None:
-    conn.execute("INSERT INTO ingest_log (ts, seq, kind, summary, raw) VALUES (?, ?, ?, ?, ?)",
+def _log(conn, kind: str, seq, summary: dict, raw: bytes | None = None, digest: str | None = None) -> None:
+    conn.execute("INSERT INTO ingest_log (ts, seq, kind, summary, raw, digest) VALUES (?, ?, ?, ?, ?, ?)",
                  (db.iso(db.now_utc()), seq, kind, json.dumps(summary, ensure_ascii=False),
-                  raw[:RAW_LIMIT].decode("utf-8", "replace") if raw else None))
+                  raw[:RAW_LIMIT].decode("utf-8", "replace") if raw else None, digest))
     conn.execute("DELETE FROM ingest_log WHERE ts < ?", (db.iso(db.now_utc() - timedelta(days=KEEP_DAYS)),))
 
 
@@ -139,10 +146,14 @@ def apply(conn, payload: dict, raw: bytes | None = None) -> dict:
         _log(conn, "ignored", payload.get("sequence"), {"source": str(payload.get("source"))[:40]})
         return {"ok": True, "ignored": True}
     seq = payload.get("sequence")
-    seq = int(seq) if isinstance(seq, int) else None
-    if seq is not None and conn.execute(
-            "SELECT 1 FROM ingest_log WHERE seq = ? AND kind = 'sync' LIMIT 1", (seq,)).fetchone():
+    seq = seq if isinstance(seq, int) and not isinstance(seq, bool) else None    # nur zur Anzeige im Protokoll
+    digest = hashlib.sha256(raw if raw is not None else json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    if conn.execute("SELECT 1 FROM ingest_log WHERE digest = ? AND kind = 'sync' LIMIT 1", (digest,)).fetchone():
         return {"ok": True, "duplicate": True}
+    try:
+        sent = db.iso(db.parse(str(payload["timestamp"])))
+    except (KeyError, ValueError):
+        sent = None                       # ohne Zeitpunkt gilt die Lieferung (wie ohne sequence im Protokoll)
 
     now = db.iso(db.now_utc())
     summary = {"days": 0, "weight": 0, "body_fat": 0, "twins": 0, "exercise": 0, "deleted": 0}
@@ -156,18 +167,18 @@ def apply(conn, payload: dict, raw: bytes | None = None) -> dict:
             db.parse_day(day)
         except ValueError:
             continue
-        row = conn.execute("SELECT seq FROM activity WHERE day = ? AND source = 'hc'", (day,)).fetchone()
-        if row and seq is not None and row["seq"] is not None and row["seq"] > seq:
-            continue
+        row = conn.execute("SELECT sent FROM activity WHERE day = ? AND source = 'hc'", (day,)).fetchone()
+        if row and sent and row["sent"] and row["sent"] > sent:
+            continue                      # eine spätere Lieferung hat den Tag schon
         steps = _num(t.get("steps"), 0, 200_000)
         conn.execute(
-            "INSERT INTO activity (day, source, steps, active_kcal, total_kcal, distance_m, seq, updated) "
-            "VALUES (?, 'hc', ?, ?, ?, ?, ?, ?) ON CONFLICT(day, source) DO UPDATE SET "
+            "INSERT INTO activity (day, source, steps, active_kcal, total_kcal, distance_m, seq, sent, updated) "
+            "VALUES (?, 'hc', ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(day, source) DO UPDATE SET "
             "steps = coalesce(excluded.steps, activity.steps), active_kcal = coalesce(excluded.active_kcal, activity.active_kcal), "
             "total_kcal = coalesce(excluded.total_kcal, activity.total_kcal), "
-            "distance_m = coalesce(excluded.distance_m, activity.distance_m), seq = excluded.seq, updated = excluded.updated",
+            "distance_m = coalesce(excluded.distance_m, activity.distance_m), seq = excluded.seq, sent = excluded.sent, updated = excluded.updated",
             (day, int(steps) if steps is not None else None, _num(t.get("active_calories"), 0, 20_000),
-             _num(t.get("total_calories"), 0, 30_000), _num(t.get("distance_meters"), 0, 500_000), seq, now))
+             _num(t.get("total_calories"), 0, 30_000), _num(t.get("distance_meters"), 0, 500_000), seq, sent, now))
         summary["days"] += 1
 
     # Gewicht und Körperfett, Schlüssel ist die uuid aus Health Connect
@@ -222,11 +233,7 @@ def apply(conn, payload: dict, raw: bytes | None = None) -> dict:
             for k, v in list(diag.items())[:40] if isinstance(v, dict)}
     if payload.get("backfill"):
         summary["backfill"] = True
-    _log(conn, "sync", seq, summary, raw)
-    if seq is not None:
-        s = db.get_settings(conn)
-        if seq > int(s.get("ingest_seq") or 0):
-            db.set_setting(conn, "ingest_seq", seq)
+    _log(conn, "sync", seq, summary, raw, digest)
     return {"ok": True, **summary}
 
 

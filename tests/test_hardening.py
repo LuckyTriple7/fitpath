@@ -40,6 +40,7 @@ def test_ingest_denied_is_throttled():
     with db.connect() as conn:
         after = conn.execute("SELECT COUNT(*) FROM ingest_log WHERE kind = 'denied'").fetchone()[0]
     assert after - before == 1                                 # nur ein Protokolleintrag pro Minute
+    assert not ingest.too_many_denied("203.0.113.9")           # andere Absender (das Handy) bleiben frei
     _reset_ingest()
     c.__exit__(None, None, None)
 
@@ -58,7 +59,8 @@ def test_bad_input_gives_400_not_500(monkeypatch):
     assert c.post("/api/events", headers=H, json={"kind": "craving", "intensity": "abc"}).status_code == 400
     assert c.post("/api/events", headers=H, json={"kind": "craving", "food": ["x"]}).status_code == 200
     assert c.post("/api/log", headers=H, json={"food_id": "abc", "grams": 100}).status_code == 400
-    assert c.post("/api/log", headers=H, json=[1]).status_code == 400
+    # Liste (Offline-Warteschlange): kaputte Einträge werden übersprungen statt alles zu blockieren
+    assert c.post("/api/log", headers=H, json=[1, {"food_id": "abc", "grams": 100}]).status_code == 200
     assert c.post("/api/onboarding", headers=H, json={"settings": [1]}).status_code == 400
     assert c.post("/api/pair/poll", headers=H, json=[1]).status_code == 400
     monkeypatch.setattr(ai, "AI_KEY", "test")

@@ -44,6 +44,7 @@ def test_recipe_zero_ingredients_and_logging():
     kcal_all = (hack["kcal"] * 4 + tomate["kcal"] * 6) / 10
     assert abs(rec["kcal"] - kcal_all) < 0.1
 
+    assert any(f["id"] == rec["id"] for f in c.get("/api/export").json()["foods_own"])   # eigene Gerichte im Export
     st = c.post("/api/log", headers=H, json={"id": "r1", "food_id": rec["id"], "grams": 250, "meal": "abend"}).json()
     e = next(x for x in st["overview"]["entries"] if x["id"] == "r1")
     assert e["points"] == points.round_points(pts_hack / 4)

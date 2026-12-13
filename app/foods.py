@@ -567,18 +567,24 @@ def barcode(conn, code: str) -> dict:
     if r.status_code != 200:
         print(f"Open Food Facts {r.status_code}", flush=True)
         return {"status": "offline"}
-    data = r.json()
+    try:
+        data = r.json()
+    except ValueError:
+        print("Open Food Facts: Antwort ist kein JSON", flush=True)
+        return {"status": "offline"}
     product = data.get("product") if data.get("status") in (1, "success", "success_with_warnings") else None
     mapped = off_map(product) if product else None
     if not mapped:
         return {"status": "unknown", "code": code, "name": (product or {}).get("product_name")}
     now = db.iso(db.now_utc())
-    cur = conn.execute(
+    # ON CONFLICT: derselbe Code kann parallel ankommen (Einkaufsmodus scannt nach 4 s erneut)
+    conn.execute(
         "INSERT INTO foods (source, code, name, brand, kcal, protein, fat, satfat, carbs, sugar, fiber, alcohol, salt, "
         "serving_g, package_g, zero_auto, created, updated) VALUES ('off', :code, :name, :brand, :kcal, :protein, :fat, "
-        ":satfat, :carbs, :sugar, :fiber, :alcohol, :salt, :serving_g, :package_g, 0, :now, :now)",
+        ":satfat, :carbs, :sugar, :fiber, :alcohol, :salt, :serving_g, :package_g, 0, :now, :now) ON CONFLICT DO NOTHING",
         {**mapped, "code": code, "now": now})
-    return {"status": "found", "food": get(conn, cur.lastrowid), "new": True}
+    fid = conn.execute("SELECT id FROM foods WHERE source = 'off' AND code = ?", (code,)).fetchone()[0]
+    return {"status": "found", "food": get(conn, fid), "new": True}
 
 
 # ---------- Gerichte (aus Zutaten) ----------

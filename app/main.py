@@ -592,8 +592,13 @@ async def log_add(request: Request, device=Depends(auth.require)):
     items = data if isinstance(data, list) else [data]
     day = None
     with db.connect() as conn:
-        for item in items[:200]:
-            e = _clean_entry(conn, item)
+        for item in items:
+            try:
+                e = _clean_entry(conn, item)
+            except HTTPException:
+                if items is data:       # Offline-Warteschlange: ein kaputter Eintrag soll die anderen nicht blockieren
+                    continue
+                raise
             _upsert_entry(conn, e)
             if isinstance(item, dict) and item.get("ts"):          # Uhrzeit geändert (beim Fasten wichtig)
                 conn.execute("UPDATE food_log SET ts = ? WHERE id = ?", (e["ts"], e["id"]))
@@ -891,7 +896,8 @@ def challenge_skip(device=Depends(auth.require)):
 async def ingest_health(request: Request):
     """Webhook ohne Cookie: geprüft per HMAC-Signatur oder Bearer-Header."""
     # Vor dem Lesen bremsen: nach vielen Fehlversuchen und bei zu vielen parallelen Uploads
-    if ingest.too_many_denied() or INGEST_SLOTS.locked():
+    ip = auth.client_ip(request)
+    if ingest.too_many_denied(ip) or INGEST_SLOTS.locked():
         raise HTTPException(429, "zu viele Anfragen", headers={"Retry-After": "60"})
     async with INGEST_SLOTS:
         raw = await _read_body(request, MAX_INGEST_BYTES)
@@ -899,7 +905,7 @@ async def ingest_health(request: Request):
         secret = db.get_settings(conn).get("ingest_secret")
         reason = ingest.check(secret, raw, request.headers.get("x-signature"), request.headers.get("authorization"))
         if reason:
-            ingest.log_denied(conn, reason, len(raw))
+            ingest.log_denied(conn, reason, len(raw), ip)
     if reason:
         # Grund nur im Protokoll (Mehr → Health Connect), nach außen nicht verraten, ob ein Geheimnis eingerichtet ist
         raise HTTPException(401, "nicht autorisiert")
@@ -1085,7 +1091,7 @@ def export(device=Depends(auth.require)):
             "meal_templates": [dict(r) for r in conn.execute("SELECT * FROM meal_templates ORDER BY name")],
             "events": [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY ts")],
             "foods_own": [dict(r) for r in conn.execute(
-                "SELECT * FROM foods WHERE source IN ('custom', 'off') OR fav = 1 OR zero_user IS NOT NULL "
+                "SELECT * FROM foods WHERE source IN ('custom', 'off', 'recipe') OR fav = 1 OR zero_user IS NOT NULL "
                 "OR portions IS NOT NULL ORDER BY id")],
         }
     return JSONResponse(data, headers={

@@ -165,7 +165,6 @@ DEFAULTS = {
     "steps_goal": 8000,
     # Health Connect (Life Dashboard Companion)
     "ingest_secret": None,
-    "ingest_seq": 0,
     # Push
     "push_enabled": True,
     "quiet_start": "22:00",
@@ -242,6 +241,8 @@ MIGRATIONS = {
               ("pts_100", "REAL"),       # Rohpunkte je 100 g, nur für Gerichte (0-Punkte-Zutaten zählen nicht)
               ("package_g", "REAL")],    # Packungsgröße aus Open Food Facts (Einkaufsmodus)
     "food_log": [("points_raw", "REAL")],  # Rohpunkte der Menge, wenn nicht aus den Nährwerten berechenbar
+    "activity": [("sent", "TEXT")],     # timestamp der Health-Connect-Lieferung (neuere gewinnt)
+    "ingest_log": [("digest", "TEXT")],  # SHA-256 des Bodys: dieselbe Lieferung nur einmal einspielen
     "pair_requests": [("ip", "TEXT")],  # Adresse des neuen Geräts (Limit je IP, Anzeige beim Zulassen)
     "events": [("food", "TEXT"),         # Heißhunger worauf (Schlüssel aus swaps.CRAVINGS)
                ("swap", "TEXT")],        # gewählter Lieber-Tausch oder „genuss“
