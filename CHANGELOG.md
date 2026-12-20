@@ -6,6 +6,9 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Sicherheit
+- Image: Pakete des Basis-Images werden beim Bauen aktualisiert (u. a. OpenSSL, libc, zlib), und pip wird nach der Installation entfernt, weil es veraltete Kopien von urllib3, msgpack und setuptools mitbringt (Funde aus dem Trivy-Scan).
+
 ## [0.32.4] – 2026-12-13
 
 ### Behoben

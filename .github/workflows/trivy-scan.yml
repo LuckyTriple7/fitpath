@@ -3,9 +3,8 @@ name: Trivy Image-Scan
 # Prüft die veröffentlichten Images wöchentlich auf bekannte Lücken (Node, Python,
 # Alpine-/Debian-Pakete usw.). Renovate und Dependabot sehen nur Tags, nicht die
 # Versionen im Image. Kritische Lücken mit verfügbarem Fix lassen den Lauf
-# scheitern, GitHub meldet das per Mail, und landen unter Security → Code scanning
-# (nur öffentliche Repos). HIGH bewusst nicht: Hunderte Alerts aus Basis-Images, kaum
-# einer selbst behebbar, die wichtigen gingen darin unter.
+# scheitern, GitHub meldet das per Mail. HIGH und CRITICAL landen unter Security →
+# Code scanning (nur öffentliche Repos); das Image ist eigenes, Funde sind selbst behebbar.
 
 on:
   schedule:
@@ -40,13 +39,13 @@ jobs:
           IMAGE: ${{ matrix.image }}
         run: echo "name=trivy-$(echo "${IMAGE%:*}" | tr -c 'a-zA-Z0-9.\n-' '_')" >> "$GITHUB_OUTPUT"
 
-      - name: Scan CRITICAL (SARIF)
+      - name: Scan HIGH/CRITICAL (SARIF)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ matrix.image }}
           format: sarif
           output: trivy.sarif
-          severity: CRITICAL
+          severity: HIGH,CRITICAL
           limit-severities-for-sarif: true
           ignore-unfixed: true
           cache: false # parallele Jobs schreiben sonst alle denselben Cache-Schlüssel
