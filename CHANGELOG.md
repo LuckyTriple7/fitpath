@@ -6,6 +6,16 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Oberfläche aufgeräumt: kleinere Schrift, einheitliche Abstände, kompaktere Knöpfe und Listen. Je Karte steht höchstens ein kurzer Hinweis, Ausführliches klappt über „Mehr dazu“ auf. Gesundheitshinweise bleiben immer sichtbar.
+- Essen vom Foto: kurze Info statt langer Beschreibung, die genaue Anleitung öffnet der Knopf **?** neben der Überschrift.
+- Gewicht: Die Liste zeigt die letzten 7 Einträge, ältere lassen sich aufklappen.
+- Der Ring auf Heute hat feine Teilstriche wie eine Küchenwaage.
+
+### Behoben
+- Abgeschnittener Text: Lange Lebensmittelnamen laufen über zwei Zeilen, alle Mahlzeiten und Reiter beim Erfassen sind ohne Wischen sichtbar, Wenn-Dann-Pläne stehen vollständig da.
+- Tagesrückblick: „Alkohol 0 g = 1 kcal“ erscheint nicht mehr, Spuren unter 1 g zählen nicht als Alkohol.
+
 ## [0.34.0] – 2026-12-22
 
 ### Behoben

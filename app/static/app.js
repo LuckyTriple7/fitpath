@@ -109,6 +109,9 @@ function bindTimes(root) {
 /* Dezimalzahlen mit Komma oder Punkt, unabhängig von der Browsersprache */
 function decField(attrs, value) { return `<input type="text" inputmode="decimal" autocomplete="off" ${attrs} value="${value ?? ""}">`; }
 
+/* Regel für Texte: höchstens ein kurzer Satz sichtbar, Ausführliches zum Aufklappen. Gesundheitshinweise bleiben sichtbar. */
+const more = (html, label = "Mehr dazu") => `<details class="more"><summary>${label}</summary><div class="note">${html}</div></details>`;
+
 function toast(msg, ms = 2600, actions = null) {
   const t = $("#toast");
   t.textContent = "";
@@ -440,14 +443,14 @@ function planHtml(o, isToday) {
   const btn = isToday && p.pause ? `<button class="btn small" id="plan-end">Beenden</button>` : "";
   if (p.kind === "urlaub") return `<div class="card" style="padding:12px 16px;border-color:var(--good)">
     <div class="spread"><b>🌴 Urlaub bis ${end}</b>${btn}</div>
-    <p class="note">Nichts erfassen nötig, Erinnerungen sind aus. Die Serie läuft weiter, Wochenreserve und Echter Bedarf lassen die Tage weg. Genieß es!</p></div>`;
+    <p class="note">Nichts erfassen nötig, Erinnerungen sind aus. Die Serie läuft weiter.</p></div>`;
   if (p.kind === "erhaltung") return `<div class="card" style="padding:12px 16px">
     <div class="spread"><b>⏸ Diätpause bis ${end}</b>${btn}</div>
-    <p class="note">Budget auf Erhaltung: ${val(p.points, p.target)} statt ${val(base.points, base.target)}. Weiter erfassen, nur ohne Defizit – danach geht es automatisch weiter.</p></div>`;
+    <p class="note">Budget auf Erhaltung: ${val(p.points, p.target)} statt ${val(base.points, base.target)}. Einfach weiter erfassen.</p></div>`;
   const carbs = Math.round((o.totals || {}).carbs || 0);
   return `<div class="card" style="padding:12px 16px">
     <div class="spread"><b>🍝 Refeed-Tag</b><small>${val(p.points, p.target)} statt ${val(base.points, base.target)}</small></div>
-    <p class="note">Heute ohne Defizit. Das Mehr am besten aus Kohlenhydraten (Kartoffeln, Reis, Nudeln, Brot, Obst), Eiweiß wie immer, wenig Fett und Alkohol.${carbs ? ` Kohlenhydrate bisher: <b>${withCU(`${carbs} g`, carbs)}</b>.` : ""}</p></div>`;
+    <p class="note">Heute ohne Defizit, das Mehr am besten aus Kohlenhydraten.${carbs ? ` Kohlenhydrate bisher: <b>${withCU(`${carbs} g`, carbs)}</b>.` : ""}</p>${more("Gut sind Kartoffeln, Reis, Nudeln, Brot und Obst. Eiweiß wie immer, wenig Fett und Alkohol.")}</div>`;
 }
 
 async function endPause(p) {
@@ -463,7 +466,9 @@ function ringSvg(frac, over) {
   return `<svg viewBox="0 0 210 210" aria-hidden="true">
     <circle cx="105" cy="105" r="${r}" fill="none" stroke="var(--card-2)" stroke-width="16"/>
     ${f > 0 ? `<circle cx="105" cy="105" r="${r}" fill="none" stroke="${over ? "var(--bad)" : "var(--accent)"}" stroke-width="16" stroke-linecap="round"
-      stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}"/>` : ""}</svg>`;
+      stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}"/>` : ""}
+    <circle class="ticks" cx="105" cy="105" r="78" pathLength="360" stroke-dasharray="1 5"/>
+    <circle class="ticks big" cx="105" cy="105" r="77" pathLength="360" stroke-dasharray="1 29"/></svg>`;   // Teilstriche wie auf einer Küchenwaage
 }
 
 function viewToday() {
@@ -593,7 +598,7 @@ function fitsHtml(left) {
   if (curDay || new Date().getHours() < FITS_FROM_HOUR || left < (P ? 2 : 70)) return "";
   const list = fitList(left);
   if (!list.length) return "";
-  return `<div class="card" style="padding:12px 16px"><div class="spread"><h3 style="margin:0">💡 Passt noch</h3><small>${num.format(left)} ${unit()} übrig · ein Tipp → ${esc(MEAL_LABEL[mealNow()])}</small></div>
+  return `<div class="card" style="padding:12px 16px"><div class="spread"><h3 style="margin:0">💡 Passt noch</h3><small>für ${esc(MEAL_LABEL[mealNow()])}</small></div>
     <div class="chips scroll" style="margin-top:8px">${list.map(x => `<button class="chip" data-fit="${x.kind}:${esc(String(x.id))}">${x.kind === "tpl" ? "⭐ " : ""}${esc(shortName(x.name))}${x.kind === "food" ? ` · ${x.portion ? esc(x.portion) : fmtG(x.grams)}` : ""} · ${x.zero && P ? "0 P" : fmtVal(x.points, x.kcal)}</button>`).join("")}</div></div>`;
 }
 async function fitAdd(key) {
@@ -610,7 +615,7 @@ async function fitAdd(key) {
 function quickHtml() {
   const r = (S.recent || []).slice(0, 8);
   if (!r.length) return "";
-  return `<div class="card" style="padding:12px 16px"><div class="spread"><h3 style="margin:0">⚡ Nochmal</h3><small>ein Tipp → ${esc(MEAL_LABEL[mealNow()])}</small></div>
+  return `<div class="card" style="padding:12px 16px"><div class="spread"><h3 style="margin:0">⚡ Nochmal</h3><small>für ${esc(MEAL_LABEL[mealNow()])}</small></div>
     <div class="chips scroll" style="margin-top:8px">${r.map(f => `<button class="chip" data-quick="${f.id}">${esc(shortName(f.name))} · ${f.last_portion ? esc(f.last_portion) : fmtG(f.last_grams)}</button>`).join("")}</div></div>`;
 }
 function shortName(n) { const s = n.split(",")[0]; return s.length > 26 ? s.slice(0, 25) + "…" : s; }
@@ -628,7 +633,7 @@ function prevHtml(key) {
   const p = (S.overview.prev || {})[key];
   if (!p || !p.count) return `<div class="empty-line">Noch nichts erfasst.</div>`;
   const what = p.names.join(", ") + (p.count > p.names.length ? ` +${p.count - p.names.length}` : "");
-  return `<div class="empty-line" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Gestern: ${esc(what)}</div>`;
+  return `<div class="empty-line">Gestern: ${esc(what)}</div>`;
 }
 
 // Fenster „Übernehmen“: Einträge eines früheren Tages ansehen, einzelne rausnehmen, Rest in diese Mahlzeit übernehmen.
@@ -642,7 +647,7 @@ function openCopy(meal) {
   openSheet(`<h2>↺ In ${esc(MEAL_LABEL[meal])} übernehmen</h2>
     ${chipGroup("cpd", quick, from)}
     <label class="f mt"><span>Von Tag</span><input type="date" id="cp-day" value="${from}" max="${addDays(o.day, -1)}"></label>
-    ${chipGroup("cpm", [...MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), ["all", "Ganzer Tag"]], src, false, "scroll mt")}
+    ${chipGroup("cpm", [...MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), ["all", "Ganzer Tag"]], src, false, "mt")}
     <ul class="list mt" id="cp-items"></ul>
     <p class="note" id="cp-note"></p>
     <div class="row nowrap mt"><button class="btn" id="cp-cancel">Abbrechen</button><button class="btn primary grow" id="cp-save"></button></div>`, root => {
@@ -739,7 +744,7 @@ const tplRow = (it, i, btn) => `<li><span class="dot ${it.ampel || "green"}"></s
 function openTemplate(t, meal) {
   const skip = new Set();
   openSheet(`<h2>⭐ ${esc(t.name)}</h2>
-    ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal, false, "scroll")}
+    ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal)}
     <ul class="list" id="tp-items"></ul>
     <p class="note">Mit ✕ diesmal weglassen, die gespeicherte Mahlzeit bleibt, wie sie ist.</p>
     <button class="btn primary block" id="tp-log"></button>
@@ -768,7 +773,7 @@ function openTemplateEdit(t, done = null) {
     <label class="f"><span>Name</span><input type="text" id="te-name" maxlength="60" value="${esc(t.name || "")}"></label>
     <p class="note" id="te-same" hidden>Eine Mahlzeit mit diesem Namen gibt es schon. Speichern ersetzt sie.</p>
     <label class="f"><span>Auf Heute anbieten bei</span></label>
-    ${chipGroup("tmeal", [...MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), ["", "nirgends"]], t.meal || "", false, "scroll")}
+    ${chipGroup("tmeal", [...MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), ["", "nirgends"]], t.meal || "")}
     <ul class="list" id="te-items"></ul>
     <p class="note">Ergänzen: Mahlzeit auf Heute erfassen, dort anpassen und mit ☆ unter demselben Namen neu merken.</p>
     <div class="row nowrap">${t.id ? `<button class="btn danger" id="te-del">Löschen</button>` : ""}<button class="btn primary grow" id="te-save">Speichern</button></div>`, root => {
@@ -869,21 +874,21 @@ function mealBars(entries) {
 }
 
 // Richtwert-Balken: "min" = mindestens erreichen (grün ab 100 %), "max" = Obergrenze (rot darüber)
-function limitBar(label, v, limit, kind, note, base = "var(--accent)") {
+function limitBar(label, v, limit, kind, base = "var(--accent)") {
   const pct = Math.min(v / limit, 1) * 100, done = kind === "min" ? v >= limit : v > limit;
   const color = kind === "min" ? (done ? "var(--good)" : base) : (done ? "var(--bad)" : v > limit * .8 ? "var(--warn)" : "var(--muted)");
   return `<div class="hbar"><div class="top"><span>${label}</span><b>${num1.format(v)} g <small class="muted">/ ${kind === "max" ? "max. " : ""}${num.format(limit)} g</small></b></div>
-    <div class="bar"><i style="width:${pct.toFixed(1)}%;background:${color}"></i></div><small>${note}${done ? (kind === "min" ? " ✓" : " – überschritten") : ""}</small></div>`;
+    <div class="bar"><i style="width:${pct.toFixed(1)}%;background:${color}"></i></div>${done ? `<small>${kind === "min" ? "✓ erreicht" : "überschritten"}</small>` : ""}</div>`;
 }
 
 function reviewTips(s, prot, satMax, isToday) {
   const tips = [], pre = isToday ? "noch " : "";
-  if (s.protein < prot * .9) tips.push(`🥚 Eiweiß: ${pre}${num.format(Math.round(prot - s.protein))} g bis zum Richtwert – z. B. Magerquark, Skyr, Hähnchen, Thunfisch, Linsen, Tofu.`);
-  if (s.fiber < 30 * .9) tips.push(`🥦 Ballaststoffe: ${pre}${num.format(Math.round(30 - s.fiber))} g bis 30 g – Gemüse, Hülsenfrüchte, Vollkorn, Haferflocken, Beeren.`);
-  if (s.sugar > 50) tips.push(`🍬 Zucker ${num.format(Math.round(s.sugar))} g – über der WHO-Grenze von 50 g. Süßes oder Säfte morgen durch Obst ersetzen?`);
-  if (s.satfat > satMax) tips.push(`🧈 Gesättigtes Fett ${num.format(Math.round(s.satfat))} g – mehr als 10 % deines Budgets. Pflanzenöl, Nüsse, Fisch statt Butter, Wurst, Käse.`);
-  if (s.salt > 6) tips.push(`🧂 Salz ${num1.format(s.salt)} g – über 6 g (DGE). Fertiggerichte, Wurst und Brot liefern das meiste.`);
-  if (s.alcohol > 0) tips.push(`🍷 Alkohol ${num.format(Math.round(s.alcohol))} g = ${num.format(Math.round(s.alcohol * 7))} kcal ohne Sättigung.`);
+  if (s.protein < prot * .9) tips.push(`🥚 Eiweiß: ${pre}${num.format(Math.round(prot - s.protein))} g, z. B. Magerquark, Skyr, Hähnchen oder Linsen`);
+  if (s.fiber < 30 * .9) tips.push(`🥦 Ballaststoffe: ${pre}${num.format(Math.round(30 - s.fiber))} g, z. B. Gemüse, Vollkorn, Haferflocken oder Beeren`);
+  if (s.sugar > 50) tips.push(`🍬 Zucker ${num.format(Math.round(s.sugar))} g, mehr als 50 g. Obst statt Süßem oder Saft hilft`);
+  if (s.satfat > satMax) tips.push(`🧈 Gesättigtes Fett ${num.format(Math.round(s.satfat))} g, mehr als empfohlen. Pflanzenöl, Nüsse und Fisch sind besser als Butter und Wurst`);
+  if (s.salt > 6) tips.push(`🧂 Salz ${num1.format(s.salt)} g, mehr als 6 g. Das meiste steckt in Fertiggerichten, Wurst und Brot`);
+  if (s.alcohol >= 1) tips.push(`🍷 Alkohol ${num.format(Math.round(s.alcohol))} g = ${num.format(Math.round(s.alcohol * 7))} kcal ohne Sättigung`);
   return tips;
 }
 
@@ -910,16 +915,17 @@ function reviewHtml() {
 function macroHtml(s) {
   const parts = macroKcal(s), sum = parts.reduce((a, p) => a + p.kcal, 0) || 1;
   return `<div class="macro">${donutSvg(parts, s.kcal)}
-      <ul class="mlegend">${parts.filter(p => p.k !== "alcohol" || p.g > 0).map(p => `<li><i style="background:var(--m-${p.k})"></i><span>${p.label}</span>
+      <ul class="mlegend">${parts.filter(p => p.k !== "alcohol" || p.g >= 1).map(p => `<li><i style="background:var(--m-${p.k})"></i><span>${p.label}</span>
         <b>${num.format(Math.round(p.g))} g</b><small>${Math.round(p.kcal / sum * 100)} %</small></li>`).join("")}</ul></div>
-    <p class="note">Anteil an der Energie. Grob gut: Eiweiß 20–30 %, Fett 25–35 %, Kohlenhydrate 40–55 %.</p>`;
+    ${more("Prozent = Anteil an der Energie. Grob gut: Eiweiß 20–30 %, Fett 25–35 %, Kohlenhydrate 40–55 %.")}`;
 }
 function targetBars(s, prot, satMax) {
-  return `${limitBar("Eiweiß", s.protein, prot, "min", "1 g je kg Körpergewicht", "var(--m-protein)")}
-    ${limitBar("Ballaststoffe", s.fiber, 30, "min", "DGE-Empfehlung")}
-    ${limitBar("Zucker", s.sugar, 50, "max", "WHO-Obergrenze")}
-    ${limitBar("Gesättigtes Fett", s.satfat, satMax, "max", "10 % deines Budgets")}
-    ${limitBar("Salz", s.salt, 6, "max", "DGE-Obergrenze")}`;
+  return `${limitBar("Eiweiß", s.protein, prot, "min", "var(--m-protein)")}
+    ${limitBar("Ballaststoffe", s.fiber, 30, "min")}
+    ${limitBar("Zucker", s.sugar, 50, "max")}
+    ${limitBar("Gesättigtes Fett", s.satfat, satMax, "max")}
+    ${limitBar("Salz", s.salt, 6, "max")}
+    ${more("Eiweiß: 1 g je kg Körpergewicht. Ballaststoffe und Salz: DGE. Zucker: WHO-Obergrenze. Gesättigtes Fett: höchstens 10 % deines Budgets.")}`;
 }
 function tipsHtml(tips) {
   return tips.length ? `<ul class="tips">${tips.map(t => `<li>${t}</li>`).join("")}</ul>` : `<p class="note">Alles im grünen Bereich – gute Balance 👍</p>`;
@@ -1013,7 +1019,7 @@ function weekReviewHtml(r) {
 function activityHtml() {
   const a = S.overview.activity, goal = S.settings.steps_goal || 8000;
   const steps = a && a.steps ? a.steps : 0;
-  const src = !a || !a.source ? "Tippen zum Eintragen – oder Health Connect unter Mehr verbinden" :
+  const src = !a || !a.source ? "Tippen zum Eintragen" :
     a.source === "hc" ? `Health Connect · ${fmtAgo(a.updated)}` : "von Hand eingetragen";
   const ws = ((a && a.workouts) || []).filter(w => !w.duplicate);   // doppelt gemeldete Einheiten zählen nicht, also auch nicht zeigen
   return `<div class="card" id="act-card" style="cursor:pointer"><div class="card-head"><h2>👟 ${num.format(steps)} Schritte</h2>
@@ -1053,9 +1059,9 @@ function coveredNote(w) {
   const sp = w && S.training.sports[w.kind];
   if (!sp || !sp.spm) return "";
   const own = Math.floor(sp.spm * w.minutes), base = num.format(S.settings.steps_baseline);
-  if (w.covered_steps && !w.kcal) return `<p class="note">👟 Die rund ${num.format(w.covered_steps)} Schritte dieser Einheit zählen schon im Schrittbonus oben, weil du heute über ${base} Schritte gekommen bist. Damit nichts doppelt zählt, bleibt für das Training selbst nichts übrig. Verloren geht nichts: Die Punkte stecken im Schrittbonus.</p>`;
-  if (w.covered_steps) return `<p class="note">👟 ${num.format(w.covered_steps)} Schritte dieser Einheit zählen schon im Schrittbonus oben. Hier steht nur, was die Einheit darüber hinaus verbraucht hat.</p>`;
-  if (S.overview.day === S.today && own > 0) return `<p class="note">👟 Die rund ${num.format(own)} Schritte dieser Einheit stecken auch in deinen Tagesschritten. Kommst du heute über ${base} Schritte, zählen sie über den Schrittbonus. Dann bringt das Training hier weniger oder zeigt „über Schritte“, insgesamt bleibt es etwa gleich.</p>`;
+  if (w.covered_steps && !w.kcal) return `<p class="note">👟 Zählt schon über den Schrittbonus.</p>${more(`👟 Die rund ${num.format(w.covered_steps)} Schritte dieser Einheit zählen schon im Schrittbonus oben, weil du heute über ${base} Schritte gekommen bist. Damit nichts doppelt zählt, bleibt für das Training selbst nichts übrig. Verloren geht nichts: Die Punkte stecken im Schrittbonus.`)}`;
+  if (w.covered_steps) return `<p class="note">👟 ${num.format(w.covered_steps)} Schritte davon zählen schon im Schrittbonus.</p>`;
+  if (S.overview.day === S.today && own > 0) return `<p class="note">👟 Ab ${base} Schritten am Tag zählen die Schritte dieser Einheit über den Schrittbonus.</p>${more(`👟 Die rund ${num.format(own)} Schritte dieser Einheit stecken auch in deinen Tagesschritten. Kommst du heute über ${base} Schritte, zählen sie über den Schrittbonus. Dann bringt das Training hier weniger oder zeigt „über Schritte“, insgesamt bleibt es etwa gleich.`)}`;
   return "";
 }
 
@@ -1078,7 +1084,7 @@ function openWorkout(w = null) {
     <p class="note" id="t-hint"></p>
     <div class="amount-preview"><div class="big" id="t-pv"></div><small id="t-pv2"></small></div>
     <div class="row nowrap mt">${w ? `<button class="btn danger" id="t-del">Löschen</button>` : ""}<button class="btn primary grow" id="t-save">${w ? "Speichern" : "Eintragen"}</button></div>
-    <p class="note">Gezählt wird nur, was über dem Ruheverbrauch liegt, davon die Hälfte, wie bei den Schritten. Schritte, die beim Gehen, Laufen oder Wandern schon gezählt haben, zieht FitPath ab. Höchstens ${T.max_points_day} Trainingspunkte am Tag.</p>`, root => {
+    <p class="note">Gezählt wird die Hälfte des Verbrauchs, höchstens ${T.max_points_day} Punkte am Tag.</p>${more(`Gezählt wird nur, was über dem Ruheverbrauch liegt, davon die Hälfte, wie bei den Schritten. Schritte, die beim Gehen, Laufen oder Wandern schon gezählt haben, zieht FitPath ab. Höchstens ${T.max_points_day} Trainingspunkte am Tag.`)}`, root => {
     const minutes = () => hc ? w.minutes : (parseNum($("#t-min", root).value) || 0);
     const update = () => {
       const k = chipVal(root, "kind"), i = chipVal(root, "inten"), m = minutes();
@@ -1120,11 +1126,12 @@ function fmtAbout(iso) {
 }
 function forecastHtml(f, goal) {
   if (!f) return "";
-  if (f.stalled) return `<p class="note">📅 Prognose gerade nicht möglich: Der Trend zeigt seit drei Wochen nicht nach unten. Plateaus sind normal, oft geht es danach wieder runter.</p>`;
+  if (f.stalled) return `<p class="note">📅 Keine Prognose: Der Trend zeigt seit drei Wochen nicht nach unten.</p>${more(`📅 Prognose gerade nicht möglich: Der Trend zeigt seit drei Wochen nicht nach unten. Plateaus sind normal, oft geht es danach wieder runter.`)}`;
   const when = f.far ? "in mehr als fünf Jahren" : `etwa <b>${fmtAbout(f.date)}</b> (in ${f.weeks} ${f.weeks === 1 ? "Woche" : "Wochen"})`;
   const base = f.basis === "plan" ? `mit deinem geplanten Tempo von ${num1.format(f.per_week)} kg pro Woche`
     : `bei deinem Tempo von ${num1.format(f.per_week)} kg pro Woche${f.capped ? " (gedeckelt auf 1 % pro Woche, am Anfang ist viel Wasser dabei)" : ""}`;
-  return `<p class="note">📅 ${num1.format(goal)} kg ${base}: ${when}.${f.basis === "plan" ? " Genauer, sobald drei Wochen Wiegewerte da sind." : ""}</p>`;
+  return `<p class="note">📅 ${num1.format(goal)} kg ${when}</p>
+    ${more(`Gerechnet ${base}.${f.basis === "plan" ? " Genauer, sobald drei Wochen Wiegewerte da sind." : ""} Schon −5 % Körpergewicht senken Blutdruck und Blutzucker messbar.`)}`;
 }
 
 function weightMiniHtml() {
@@ -1233,7 +1240,7 @@ function challengeHtml() {
   return `<div class="card" style="padding:12px 16px${c.done ? ";border-color:var(--good)" : ""}">
     <div class="spread"><b>${c.icon} ${esc(c.title)}</b><small>${c.done ? `✓ +${c.xp} XP` : `noch ${left} ${left === 1 ? "Tag" : "Tage"}`}</small></div>
     <div class="progress${c.done ? " good" : ""}"><i style="width:${c.progress / c.target * 100}%"></i></div>
-    <div class="spread"><small class="muted">Wochen-Challenge · ${c.progress} von ${c.target} · zählt automatisch</small>
+    <div class="spread"><small class="muted">Wochen-Challenge · ${c.progress} von ${c.target}</small>
       ${c.done ? "" : `<button class="btn small" id="ch-skip">Andere</button>`}</div></div>`;
 }
 function bindChallenge() {
@@ -1412,7 +1419,7 @@ function openSOS() {
 
 function plansHtml(s) {
   return (s.craving_triggers || []).map(t => `<div class="row nowrap" style="margin:6px 0"><label class="f grow" style="margin:0"><span>Wenn <b>${esc(t)}</b>, dann …</span>
-    <input type="text" data-plan="${esc(t)}" value="${esc((s.plans || {})[t] || "")}" maxlength="200"></label>
+    <textarea data-plan="${esc(t)}" rows="2" maxlength="200">${esc((s.plans || {})[t] || "")}</textarea></label>
     <button class="btn icon small-icon" data-rmtrig="${esc(t)}" aria-label="Auslöser entfernen" style="align-self:flex-end">✕</button></div>`).join("");
 }
 function bindPlans() {
@@ -1455,7 +1462,7 @@ function bmiHtml(weights) {
     <div class="bmi-scale">${seg}<b style="left:${pos(bmi)}%"></b>${goalBmi ? `<u style="left:${pos(goalBmi)}%"></u>` : ""}</div>
     <div class="spread note" style="font-size:.72rem"><span>15</span><span>18,5</span><span>25</span><span>30</span><span>35</span><span>40</span></div>
     ${series.length >= 2 ? chartBMI(series) : ""}
-    <p class="note">Normalgewicht (BMI unter 25) beginnt bei deiner Größe unter ${n25} kg. Der BMI berücksichtigt keine Muskelmasse und ist nur ein grober Richtwert (Einteilung nach WHO).</p></div>`;
+    <p class="note">Normalgewicht beginnt bei dir unter ${n25} kg.</p>${more(`Normalgewicht (BMI unter 25) beginnt bei deiner Größe unter ${n25} kg. Der BMI berücksichtigt keine Muskelmasse und ist nur ein grober Richtwert (Einteilung nach WHO).`)}</div>`;
 }
 
 function chartBMI(series) {
@@ -1474,7 +1481,7 @@ function chartBMI(series) {
 
 function cravingHtml(c) {
   if (!c || !c.total) return `<div class="card"><div class="card-head"><h2>🍫 Heißhunger</h2></div>
-    <p class="note">Noch kein Heißhunger erfasst. Wenn er kommt: oben auf <b>🍫 SOS</b> – Plan, 10-Minuten-Timer, und die App lernt deine kritischen Zeiten.</p></div>`;
+    <p class="note">Noch nichts erfasst. Wenn Heißhunger kommt, oben auf <b>🍫 SOS</b> tippen.</p></div>`;
   const rate = Math.round(c.resisted / c.total * 100);
   return `<div class="card"><div class="card-head"><h2>🍫 Heißhunger</h2><small>${c.resisted} von ${c.total} überstanden</small></div>
     <div class="progress good"><i style="width:${rate}%"></i></div><small>${rate} % ausgesessen</small>
@@ -1491,7 +1498,7 @@ let addTab = "recent";
 function openAdd(meal, query = "") {
   let timer = null, seq = 0;
   openSheet(`<div class="sheet-search">
-      ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal, false, "scroll")}
+      ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal)}
       <div class="row nowrap" style="margin-top:8px"><input type="search" id="q" class="grow" placeholder="Lebensmittel suchen …" autocomplete="off" enterkeyhint="search">
         ${S.ai ? `<button class="btn icon" id="ai-text" aria-label="Per Text erfassen">✨</button>` : ""}
         <button class="btn icon" id="scan" aria-label="Barcode scannen">📷</button></div>
@@ -1504,7 +1511,7 @@ function openAdd(meal, query = "") {
     const curMeal = () => chipVal(root, "meal") || meal;
     bindChips(root, group => { if (group === "meal" && !q.value.trim()) showLists(); });
     const showLists = async () => {
-      $("#add-tabs", root).innerHTML = `<div class="tabs">${[["recent", "Zuletzt"], ["favorites", "Favoriten"], ["meals", "⭐ Mahlzeiten"], ["custom", "Eigene"], ["eatout", "🍽️ Auswärts"]]
+      $("#add-tabs", root).innerHTML = `<div class="tabs wrap">${[["recent", "Zuletzt"], ["favorites", "Favoriten"], ["meals", "⭐ Mahlzeiten"], ["custom", "Eigene"], ["eatout", "🍽️ Auswärts"]]
         .map(([k, l]) => `<button data-t="${k}" class="${addTab === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
       $$("[data-t]", root).forEach(b => (b.onclick = () => { addTab = b.dataset.t; showLists(); }));
       if (!lists) {
@@ -1574,7 +1581,7 @@ function eatoutList(items) {
       <div class="bd"><b>${f.fav ? "★ " : ""}${esc(f.name)}</b><div class="meta">normal ${num.format(f.normal_g)} g · ${num.format(f.normal_kcal)} kcal</div></div>
       <span class="val">${P ? `${f.normal_points} P` : `${num.format(f.normal_kcal)} kcal`}</span></li>`;
   }
-  return html + `</ul><p class="note">Aus BLS-Bausteinen zusammengesetzt, Pfannengerichte mit Fettzuschlag. Echte Portionen schwanken stark.</p>`;
+  return html + `</ul><p class="note">Berechnet aus BLS-Bausteinen, echte Portionen schwanken stark.</p>`;
 }
 
 function foodList(items) {
@@ -1610,13 +1617,13 @@ function openAmount(food, meal, entry = null, back = null) {
       <div class="stepper" id="stepper" ${portion ? "" : "hidden"}><button class="btn icon small-icon" id="minus">−</button><b id="cnt">${num1.format(count)}</b><button class="btn icon small-icon" id="plus">+</button></div>
       <label class="grow" style="display:block">${decField('class="big" id="grams"', numIn.format(grams))}</label>
       <span class="muted">g</span></div>
-    ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), entry ? entry.meal : meal, false, "scroll mt")}
+    ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), entry ? entry.meal : meal, false, "mt")}
     ${entry || S.fasting ? `<div class="grid2 mt">${entry ? `<label class="f"><span>Tag</span><input type="date" id="e-day" value="${entry.day}" max="${S.today}"></label>` : ""}
       ${S.fasting ? `<label class="f"><span>Uhrzeit</span>${timeField("e-time", time0)}</label>` : ""}</div>` : ""}
     <div class="why" id="why"></div>
-    ${food.source === "eatout" ? `<p class="note">Restaurant-Portionen sind oft größer und fetter als gedacht. Im Zweifel die größere Portion nehmen.</p>` : ""}
+    ${food.source === "eatout" ? `<p class="note">Im Zweifel die größere Portion nehmen, Restaurants kochen oft fetter.</p>` : ""}
     <div class="row nowrap mt">${entry ? `<button class="btn danger" id="del">Löschen</button><button class="btn" id="dup">Kopieren</button>` : ""}<button class="btn primary grow" id="save">${entry ? "Speichern" : "Erfassen"}</button></div>
-    ${entry ? `<p class="note">Mahlzeit oder Tag ändern und speichern verschiebt den Eintrag. „Kopieren“ trägt ihn zusätzlich dort ein.</p>` : ""}
+    ${entry ? `<p class="note">Mahlzeit oder Tag ändern verschiebt den Eintrag.</p>` : ""}
     <details class="more mt"><summary>Mehr zu diesem Lebensmittel</summary>
       <label class="switch"><span>Zählt 0 Punkte</span><input type="checkbox" id="zero" ${food.zero ? "checked" : ""}></label>
       <div class="row nowrap"><input type="text" id="pname" placeholder="Eigene Portion, z. B. „Mein Becher“" class="grow"><button class="btn small" id="psave">Portion merken</button></div>
@@ -1761,7 +1768,7 @@ function openRecipe(rec, meal, done = null) {
     <input type="search" id="r-q" placeholder="Zutat suchen und antippen …" autocomplete="off">
     <div id="r-hits"></div>
     <div class="card" id="r-sum" style="text-align:center"></div>
-    <p class="note">Gemüse und Obst bleiben auch im Gericht 0 Punkte. „Gewicht fertig“ nur angeben, wenn du den Topf wiegst – dann stimmen die Portionen auch bei verkochtem Wasser.</p>
+    <p class="note">Gemüse und Obst bleiben auch im Gericht 0 Punkte.</p>${more(`Gemüse und Obst bleiben auch im Gericht 0 Punkte. „Gewicht fertig“ nur angeben, wenn du den Topf wiegst – dann stimmen die Portionen auch bei verkochtem Wasser.`)}
     <div class="row nowrap mt">${rec ? `<button class="btn danger" id="r-del">Löschen</button>` : ""}<button class="btn primary grow" id="r-save">Speichern</button></div>`, root => {
     const draw = () => {
       $("#r-items", root).innerHTML = items.length ? items.map((it, i) => `<li><div class="bd"><b>${esc(it.name)}</b></div>
@@ -1846,7 +1853,7 @@ function openRecipeImport(prop, meal) {
   let servings = prop.servings;
   const host = (() => { try { return new URL(prop.url).hostname.replace(/^www\./, ""); } catch (_) { return "Rezeptseite"; } })();
   openSheet(`<h2>🔗 Rezept übernehmen</h2>
-    <p class="note">Von ${esc(host)}. Prüf kurz die Zuordnung – jede Zutat wird ein Lebensmittel aus der Datenbank, damit Zucker, Fett und 0-Punkte-Gemüse stimmen.</p>
+    <p class="note">Von ${esc(host)}, bitte kurz die Zuordnung prüfen.</p>${more(`Von ${esc(host)}. Prüf kurz die Zuordnung – jede Zutat wird ein Lebensmittel aus der Datenbank, damit Zucker, Fett und 0-Punkte-Gemüse stimmen.`)}
     <label class="f"><span>Name</span><input type="text" id="i-name" maxlength="120" value="${esc(prop.name)}"></label>
     <div class="grid2"><label class="f"><span>Portionen${prop.servings_known ? "" : " (bitte prüfen)"}</span>
       <div class="stepper"><button class="btn icon small-icon" id="i-minus">−</button><b id="i-serv">${num1.format(servings)}</b><button class="btn icon small-icon" id="i-plus">+</button></div></label>
@@ -1858,13 +1865,13 @@ function openRecipeImport(prop, meal) {
       <p class="note">Dann fehlen meist Zucker und gesättigtes Fett, die Punkte fallen etwas zu niedrig aus, und Gemüse zählt mit.</p>` : ""}`, root => {
     const food = it => it.candidates[it.pick];
     const draw = () => {
-      $("#i-items", root).innerHTML = items.map((it, i) => `<li style="flex-wrap:wrap">
-        <input type="checkbox" data-use="${i}" ${it.use ? "checked" : ""} ${it.candidates.length ? "" : "disabled"} style="width:22px;height:22px;accent-color:var(--accent);flex:none">
-        <div class="bd"><div class="meta">${esc(it.line)}</div>
-          ${it.candidates.length ? `<select data-pick="${i}" style="margin-top:4px">${it.candidates.map((c, k) => `<option value="${k}" ${k === it.pick ? "selected" : ""}>${esc(c.name)} · ${Math.round(c.kcal || 0)} kcal/100 g${c.zero ? " · 0 P" : ""}</option>`).join("")}</select>`
-            : `<div class="meta" style="color:var(--warn)">Kein Treffer für „${esc(it.search)}“</div>`}</div>
-        ${decField(`data-g="${i}" style="width:80px;flex:none;text-align:right"`, numIn.format(it.grams))}<span class="muted">g</span>
-        <button class="btn icon small-icon" data-find="${i}" aria-label="Anders suchen">🔎</button></li>`).join("");
+      $("#i-items", root).innerHTML = items.map((it, i) => `<li class="prop">
+        <input type="checkbox" data-use="${i}" ${it.use ? "checked" : ""} ${it.candidates.length ? "" : "disabled"} >
+        <div class="bd"><div class="meta">${esc(it.line)}</div></div>
+        ${decField(`data-g="${i}"`, numIn.format(it.grams))}<span class="muted">g</span>
+        <button class="btn icon small-icon" data-find="${i}" aria-label="Anders suchen">🔎</button>
+          ${it.candidates.length ? `<select data-pick="${i}">${it.candidates.map((c, k) => `<option value="${k}" ${k === it.pick ? "selected" : ""}>${esc(c.name)} · ${Math.round(c.kcal || 0)} kcal/100 g${c.zero ? " · 0 P" : ""}</option>`).join("")}</select>`
+            : `<div class="meta full" style="color:var(--warn)">Kein Treffer für „${esc(it.search)}“</div>`}</li>`).join("");
       summary();
     };
     const summary = () => {
@@ -1928,7 +1935,7 @@ function openTextEntry(meal, preset = "") {
     <label class="f"><span>Was hast du gegessen oder getrunken?</span>
       <textarea id="t-text" maxlength="500" placeholder="z. B. 2 Brötchen mit Butter und Gouda, Kaffee mit Milch">${esc(preset)}</textarea></label>
     <button class="btn primary block" id="t-go">Vorschläge holen</button>
-    <p class="note">Nur dieser Text geht an die KI (über LiteLLM), sonst nichts aus FitPath. Erfasst wird erst nach deiner Bestätigung.</p>
+    <p class="note">An die KI geht nur dieser Text.</p>
     <div id="t-out"></div>`, root => {
     const go = async () => {
       const text = $("#t-text", root).value.trim();
@@ -1949,24 +1956,36 @@ function openTextEntry(meal, preset = "") {
 
 /* Ein Foto verrät die Größe nicht (kleiner Teller nah = großer Teller weit weg). Maßstab ist der
    Durchmesser des Tellers, einmal gemessen und auf dem Gerät gemerkt, sonst Besteck im Bild. */
-const SCALE_TEXT = { teller: "Maßstab: dein Teller.", objekt: "Maßstab: ein Gegenstand im Bild. Mit Teller-Durchmesser wird es genauer.",
-  keiner: "Kein Maßstab erkannt, die Mengen sind geraten. Genauer wird es mit Teller-Durchmesser und dem ganzen Teller im Bild." };
+const SCALE_TEXT = { teller: "Maßstab: dein Teller", objekt: "Maßstab: Gegenstand im Bild", keiner: "Kein Maßstab erkannt, die Mengen sind geraten" };
+const PHOTO_HELP = `<ol>
+    <li><b>Teller messen:</b> einmal von Rand zu Rand, das Handy merkt sich die Zahl. Ein Foto allein verrät nicht, wie groß der Teller ist.</li>
+    <li><b>Foto:</b> schräg von oben, der ganze Teller im Bild. Ohne Durchmesser Gabel oder Messer daneben legen.</li>
+    <li><b>Hinweis:</b> alles, was man nicht sieht, z. B. „in Butter gebraten“ oder „150 g Hähnchen“.</li>
+    <li><b>Prüfen:</b> Lebensmittel und Mengen anpassen. „Alles kleiner/größer“ ändert alle Mengen um 10 %, selbst eingetippte bleiben.</li>
+    <li><b>Neu schätzen:</b> geht ohne neues Foto, z. B. mit anderem Durchmesser.</li></ol>
+  <p>Die kcal-Spanne zeigt, wie unsicher die Schätzung ist: ± 25 % mit Teller, ± 35 % mit Besteck, sonst ± 50 %.</p>
+  <p>An die KI gehen nur Foto (ohne Standort), Durchmesser und Hinweis. Bitte keine Personen aufs Bild. FitPath speichert das Foto nicht.</p>`;
 
 function openMealPhoto(meal) {
   let plate = "", image = null;
   try { plate = localStorage.getItem("fp_plate_cm") || ""; } catch (_) { /* privates Fenster */ }
-  openSheet(`<h2>🍽️ Essen vom Foto schätzen</h2>
-    <label class="f"><span>Durchmesser Teller oder Schüssel (cm, Rand bis Rand)</span>${decField('id="m-plate" maxlength="5" placeholder="z. B. 27, leer = unbekannt"', esc(plate))}</label>
-    <label class="f"><span>Hinweis (optional)</span><input type="text" id="m-hint" maxlength="200" placeholder="z. B. 150 g Hähnchen, Soße mit Sahne"></label>
-    <p class="note">Schräg von oben, der ganze Teller im Bild, Gabel oder Messer daneben.</p>
+  openSheet(`<div class="spread"><h2 style="margin:0">🍽️ Essen vom Foto</h2>
+      <button class="btn icon small-icon" id="m-help-btn" aria-label="Anleitung" aria-expanded="false" aria-controls="m-help">?</button></div>
+    <div class="note" id="m-help" hidden>${PHOTO_HELP}</div>
+    <div class="grid2 plate"><label class="f"><span>Teller-Ø (cm)</span>${decField('id="m-plate" maxlength="5" placeholder="z. B. 27"', esc(plate))}</label>
+      <label class="f"><span>Hinweis (optional)</span><input type="text" id="m-hint" maxlength="200" placeholder="z. B. in Butter"></label></div>
+    <p class="note">Ganzer Teller im Bild, Besteck daneben. Nur Foto und Angaben gehen an die KI.</p>
     ${CAM_BOX}
     <div class="row nowrap"><button class="btn primary grow" id="m-cam" data-label="📷 Fotografieren">📷 Fotografieren</button><button class="btn grow" id="m-gal">Bild auswählen</button></div>
     <input type="file" accept="image/*" capture="environment" id="m-cam-file" hidden>
     <input type="file" accept="image/*" id="m-gal-file" hidden>
     <img id="m-img" alt="Dein Foto" hidden style="display:block;max-width:100%;max-height:200px;margin:12px auto 0;border-radius:var(--r-md)">
     <button class="btn block mt" id="m-again" hidden>Neu schätzen</button>
-    <p class="note">An die KI gehen nur Foto (ohne Standortdaten), Durchmesser und Hinweis. Bitte keine Personen aufs Bild. FitPath speichert das Foto nicht, erfasst wird erst nach deiner Bestätigung.</p>
     <div id="t-out"></div>`, root => {
+    $("#m-help-btn", root).onclick = e => {
+      const h = $("#m-help", root); h.hidden = !h.hidden;
+      e.currentTarget.setAttribute("aria-expanded", String(!h.hidden));
+    };
     const buttons = ["#m-cam", "#m-gal", "#m-again"].map(s => $(s, root)), again = buttons[2];
     const go = async () => {
       const raw = $("#m-plate", root).value.trim(), cm = parseNum(raw);
@@ -2001,16 +2020,17 @@ function openMealPhoto(meal) {
 function showProposals(root, d, meal) {
   const out = $("#t-out", root);
   if (!d.items.length) { out.innerHTML = `<div class="empty">Nichts erkannt – ${d.spread ? "neues Foto machen" : "anders formulieren"}.</div>`; return; }
-  out.innerHTML = `${d.spread ? `<p class="note mt">${SCALE_TEXT[d.scale]}${d.basis ? ` KI: „${esc(d.basis)}“` : ""}</p>` : ""}
-    ${chipGroup("t-meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal, false, "scroll mt")}
-    <ul class="list">${d.items.map((it, i) => `<li style="flex-wrap:wrap">
-      <input type="checkbox" data-on="${i}" ${it.candidates.length ? "checked" : "disabled"} style="width:22px;height:22px;accent-color:var(--accent);flex:none">
-      <div class="bd"><b>${esc(it.label)}</b>
-        ${it.candidates.length ? `<select data-c="${i}" style="margin-top:6px">${it.candidates.map((c, k) =>
-          `<option value="${k}">${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""} · ${c.zero ? "0 P" : isPoints() ? c.points_100 + " P" : Math.round(c.kcal) + " kcal"}/100 g</option>`).join("")}</select>${it.candidates[0].id ? "" : `<div class="meta" style="white-space:normal">Nährwerte von der KI geschätzt</div>`}`
-          : `<div class="meta">Nichts Passendes gefunden („${esc(it.search)}“) – bitte über die Suche erfassen.</div>`}</div>
-      ${it.candidates.length ? `${decField(`data-gr="${i}" style="width:84px;flex:none;text-align:right"`, numIn.format(it.grams))}<span class="muted">g</span>
-        <span class="val" data-pv="${i}"></span>` : ""}</li>`).join("")}</ul>
+  out.innerHTML = `${d.spread ? `<p class="note mt">${SCALE_TEXT[d.scale]}</p>${d.basis ? more(esc(d.basis), "So hat die KI geschätzt") : ""}` : ""}
+    ${chipGroup("t-meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal, false, "mt")}
+    <ul class="list">${d.items.map((it, i) => `<li class="prop">
+      <input type="checkbox" data-on="${i}" aria-label="${esc(it.label)} erfassen" ${it.candidates.length ? "checked" : "disabled"}>
+      <div class="bd"><b>${esc(it.label)}</b></div>
+      ${it.candidates.length ? `${decField(`data-gr="${i}" aria-label="Menge in Gramm"`, numIn.format(it.grams))}<span class="muted">g</span>
+        <span class="val" data-pv="${i}"></span>
+        <select data-c="${i}" aria-label="Lebensmittel für ${esc(it.label)}">${it.candidates.map((c, k) =>
+          `<option value="${k}">${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""} · ${c.zero ? "0 P" : isPoints() ? c.points_100 + " P" : Math.round(c.kcal) + " kcal"}/100 g</option>`).join("")}</select>
+        ${it.candidates[0].id ? "" : `<div class="meta full">Nährwerte von der KI geschätzt</div>`}`
+        : `<div class="meta full">Nichts gefunden zu „${esc(it.search)}“, bitte über die Suche erfassen</div>`}</li>`).join("")}</ul>
     <div class="card" style="text-align:center"><small class="muted">Zusammen</small><div style="font-size:1.6rem;font-weight:600" id="t-sum"></div>
       ${d.spread ? `<small class="muted" id="t-range"></small>
       <div class="row nowrap mt"><button class="btn small grow" data-scale="0.9">Alles kleiner</button><button class="btn small grow" data-scale="1.1">Alles größer</button></div>` : ""}</div>
@@ -2499,8 +2519,7 @@ async function viewWeight() {
     ${b.progress != null ? `<div class="card"><div class="card-head"><h2>🎯 Ziel ${num1.format(b.goal)} kg</h2><small>${Math.round(b.progress * 100)} %</small></div>
       <div class="progress"><i style="width:${b.progress * 100}%"></i></div>
       <div class="chips mt">${b.milestones.map(m => `<span class="pill${m.done ? " good" : ""}">${m.done ? "✓ " : ""}${m.goal ? "Ziel" : `−${m.pct} %`} · ${num1.format(m.kg)} kg</span>`).join("")}</div>
-      ${forecastHtml(b.forecast, b.goal)}
-      <p class="note">Schon −5 % Körpergewicht senken Blutdruck und Blutzucker messbar.</p></div>` : ""}
+      ${forecastHtml(b.forecast, b.goal)}</div>` : ""}
     <div id="bmi"></div>
     <div class="card"><div class="card-head"><h2>📈 Verlauf</h2></div>
       <div class="tabs" id="wr">${[30, 90, 365].map(d => `<button data-d="${d}" class="${weightRange === d ? "on" : ""}">${d === 365 ? "1 Jahr" : d + " Tage"}</button>`).join("")}</div>
@@ -2514,9 +2533,12 @@ async function viewWeight() {
   $("#wchart").innerHTML = chartWeight(data.series, b.goal);
   $("#bmi").outerHTML = bmiHtml(data.series) || "<div></div>";
   const icons = { manual: "✋", hc: "📲" }, labels = { weight: "kg", fat: "% Fett", waist: "cm Bauch" };
-  $("#wlist").innerHTML = data.entries.length ? `<ul class="list">${data.entries.slice(0, 40).map(e => `<li><span class="ic">${icons[e.source] || ""}</span>
+  const rows = data.entries.slice(0, 40).map(e => `<li><span class="ic">${icons[e.source] || ""}</span>
     <div class="bd"><b>${num1.format(e.value)} ${labels[e.kind]}</b><div class="meta">${fmtDay(e.day, { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" })}${e.source === "hc" ? " · Health Connect" : ""}</div></div>
-    <button class="btn small danger" data-del="${e.id}">🗑</button></li>`).join("")}</ul>` : `<div class="empty">Noch keine Einträge.</div>`;
+    <button class="btn icon small-icon ghost" data-del="${e.id}" aria-label="Eintrag löschen">🗑</button></li>`);
+  const ul = r => `<ul class="list">${r.join("")}</ul>`;
+  $("#wlist").innerHTML = !rows.length ? `<div class="empty">Noch keine Einträge</div>`
+    : ul(rows.slice(0, 7)) + (rows.length > 7 ? `<details class="more"><summary>${rows.length - 7} ältere anzeigen</summary>${ul(rows.slice(7))}</details>` : "");
   $$("[data-del]").forEach(bt => (bt.onclick = async () => {
     if (!confirm("Eintrag löschen?")) return;
     S = await api(`/api/body/${bt.dataset.del}`, { method: "DELETE" }); viewWeight();
@@ -2565,14 +2587,14 @@ async function viewStats() {
       ${chartDaily(d.days, P ? "points" : "kcal", P ? b.points : b.target, P ? "act_points" : "act_kcal", P ? "budget_points" : "budget_kcal")}
       <div class="legend"><span><i style="background:var(--good)"></i>im Budget</span><span><i style="background:var(--bad)"></i>drüber</span><span><i style="background:var(--muted)"></i>Budget + Aktivität</span></div></div>
     <div class="card"><div class="card-head"><h2>🥗 Nährstoffe</h2><small>Ø pro erfasstem Tag</small></div>
-      ${none ? `<div class="empty">Noch kein abgeschlossener Tag.</div>` : `${hbar("Eiweiß", a.protein, protTarget, "g", `Richtwert ≈ ${protTarget} g (1 g je kg) – macht satt und schützt die Muskeln`)}
-      ${hbar("Ballaststoffe", a.fiber, fibTarget, "g", "Richtwert 30 g (DGE)")}
+      ${none ? `<div class="empty">Noch kein abgeschlossener Tag.</div>` : `${hbar("Eiweiß", a.protein, protTarget, "g", "")}
+      ${hbar("Ballaststoffe", a.fiber, fibTarget, "g")}
       ${hbar("Fett", a.fat, null, "g")}${hbar("Kohlenhydrate", a.carbs, null, "g", fmtCU(a.carbs) ? `≈ ${fmtCU(a.carbs)}` : "")}
-      <p class="note">Ø ${num.format(a.kcal)} kcal pro Tag.</p>`}</div>
+      ${more(`Im Schnitt ${num.format(a.kcal)} kcal pro Tag. Richtwerte: Eiweiß 1 g je kg Körpergewicht, das macht satt und schützt die Muskeln. Ballaststoffe 30 g (DGE).`)}`}</div>
     <div class="card"><div class="card-head"><h2>🚦 Energiedichte</h2><small>Anteil an den kcal</small></div>
       <div class="stack"><i style="width:${d.ampel.green * 100}%;background:var(--good)"></i><i style="width:${d.ampel.yellow * 100}%;background:var(--warn)"></i><i style="width:${d.ampel.red * 100}%;background:var(--bad)"></i></div>
       <div class="legend"><span><i style="background:var(--good)"></i>leicht ${Math.round(d.ampel.green * 100)} %</span><span><i style="background:var(--warn)"></i>mittel ${Math.round(d.ampel.yellow * 100)} %</span><span><i style="background:var(--bad)"></i>dicht ${Math.round(d.ampel.red * 100)} %</span></div>
-      <p class="note">Leichte Lebensmittel (viel Wasser und Ballaststoffe) füllen den Magen mit wenig Energie.</p></div>
+      ${more(`Leichte Lebensmittel (viel Wasser und Ballaststoffe) füllen den Magen mit wenig Energie.`)}</div>
     ${cravingHtml(d.cravings)}
     <div class="card"><div class="card-head"><h2>🏆 Größte Punkte-Lieferanten</h2></div>
       ${d.top.length ? `<ul class="list">${d.top.map(x => `<li><div class="bd"><b>${esc(x.name)}</b><div class="meta">${x.count}× · ${num.format(x.kcal)} kcal</div></div><span class="val">${P ? x.points + " P" : num.format(x.kcal) + " kcal"}</span></li>`).join("")}</ul>` : `<div class="empty">Noch keine Einträge.</div>`}</div>
@@ -2585,7 +2607,7 @@ async function viewStats() {
 
 function trainingStatsHtml(t, days, P) {
   const head = `<div class="card-head"><h2>💪 Training</h2><small>im Zeitraum</small></div>`;
-  if (!t || !t.sports.length) return `<div class="card">${head}<div class="empty">Noch kein Training im Zeitraum. Auf Heute in der Karte „Schritte“ über + Training eintragen, Einheiten von der Uhr kommen über Health Connect.</div></div>`;
+  if (!t || !t.sports.length) return `<div class="card">${head}<div class="empty">Noch kein Training. Eintragen auf Heute unter „Schritte“.</div></div>`;
   const min = S.training ? S.training.train_day_minutes : 20;
   return `<div class="card">${head}
     <div class="tiles three"><div class="tile"><div class="v">${t.days}</div><div class="l">Trainingstage</div></div>
@@ -2595,7 +2617,7 @@ function trainingStatsHtml(t, days, P) {
     <ul class="list">${t.sports.map(x => `<li><span style="font-size:1.4rem">${x.icon}</span><div class="bd"><b>${esc(x.name)}</b>
       <div class="meta">${x.count}× · ${fmtMin(x.minutes)}</div></div>
       <span class="val">${!x.kcal && x.kind === "gehen" ? `<span class="muted">über Schritte</span>` : `+${fmtVal(x.points, x.kcal)}`}</span></li>`).join("")}</ul>
-    <p class="note">Trainingstag ab ${min} Minuten, Spazieren zählt über die Schritte. Je Tag höchstens ${S.training ? S.training.max_points_day : 15} Trainingspunkte, deshalb kann die Summe oben kleiner sein als die Liste.</p></div>`;
+    ${more(`Trainingstag ab ${min} Minuten, Spazieren zählt über die Schritte. Je Tag höchstens ${S.training ? S.training.max_points_day : 15} Trainingspunkte, deshalb kann die Summe oben kleiner sein als die Liste.`)}</div>`;
 }
 
 function chartTraining(days, min) {
@@ -2614,11 +2636,11 @@ function adaptiveHtml(a, P) {
   const head = `<div class="card-head"><h2>🔥 Echter Bedarf</h2><small>letzte ${a.window_days} Tage</small></div>`;
   const adj = a.adjust ? `<p class="note">Aktive Korrektur: <b>${a.adjust > 0 ? "+" : "−"}${num.format(Math.abs(a.adjust))} kcal</b> pro Tag. <button class="linkbtn" id="adj-reset">Zurücksetzen</button></p>` : "";
   if (a.status === "early" && a.after_pause) return `<div class="card">${head}
-    <p class="note">🌴 Nach dem Urlaub rechnet FitPath neu, ab ${fmtDay(a.after_pause, { day: "2-digit", month: "2-digit" })} (Urlaub und die 3 Tage danach zählen nicht, die Waage zeigt dann vor allem Wasser). Frühestens ab ${fmtDay(a.ready, { day: "2-digit", month: "2-digit" })} gibt es wieder eine Schätzung, mit mindestens ${a.min_weighins} Wiegewerten.</p>${adj}</div>`;
+    <p class="note">🌴 Nach dem Urlaub gibt es frühestens am ${fmtDay(a.ready, { day: "2-digit", month: "2-digit" })} wieder eine Schätzung.</p>${more(`🌴 Nach dem Urlaub rechnet FitPath neu, ab ${fmtDay(a.after_pause, { day: "2-digit", month: "2-digit" })} (Urlaub und die 3 Tage danach zählen nicht, die Waage zeigt dann vor allem Wasser). Frühestens ab ${fmtDay(a.ready, { day: "2-digit", month: "2-digit" })} gibt es wieder eine Schätzung, mit mindestens ${a.min_weighins} Wiegewerten.`)}${adj}</div>`;
   if (a.status === "early") return `<div class="card">${head}
-    <p class="note">Ab ${a.min_days} Tagen mit Einträgen und ${a.min_weighins} Wiegewerten rechnet FitPath aus, wie viel du wirklich verbrauchst, statt nur nach Formel. Bisher: ${a.days} ${a.days === 1 ? "Tag" : "Tage"}, ${a.weighins} Wiegewerte.</p>${adj}</div>`;
+    <p class="note">Noch zu wenig Daten: ${a.days} von ${a.min_days} Tagen${a.weighins < a.min_weighins ? `, ${a.weighins} von ${a.min_weighins} Wiegewerten` : ""}.</p>${more(`Ab ${a.min_days} Tagen mit Einträgen und ${a.min_weighins} Wiegewerten rechnet FitPath aus, wie viel du wirklich verbrauchst, statt nur nach Formel. Bisher: ${a.days} ${a.days === 1 ? "Tag" : "Tage"}, ${a.weighins} Wiegewerte.`)}${adj}</div>`;
   if (a.status === "gaps") return `<div class="card">${head}
-    <p class="note">Zu wenige vollständig erfasste Tage: ${a.logged} von ${a.days}, nötig sind ${a.need_logged}. Ein Tag zählt ab zwei Mahlzeiten und ${num.format(800)} kcal, sonst wäre der Verbrauch zu niedrig geschätzt.</p>${adj}</div>`;
+    <p class="note">Zu wenige vollständige Tage: ${a.logged}, nötig sind ${a.need_logged}.</p>${more(`Zu wenige vollständig erfasste Tage: ${a.logged} von ${a.days}, nötig sind ${a.need_logged}. Ein Tag zählt ab zwei Mahlzeiten und ${num.format(800)} kcal, sonst wäre der Verbrauch zu niedrig geschätzt.`)}${adj}</div>`;
   const conf = { hoch: "good", mittel: "warn", niedrig: "bad" }[a.confidence];
   const now = a.model + a.adjust + a.activity;
   const diff = a.suggested - a.adjust;
@@ -2626,7 +2648,7 @@ function adaptiveHtml(a, P) {
   return `<div class="card">${head}
     <div class="spread"><div><div style="font-size:1.8rem;font-weight:600">≈ ${num.format(a.real)} kcal</div><small>pro Tag, ± ${num.format(a.error)} kcal</small></div>
       <span class="pill ${conf}">Sicherheit ${a.confidence}</span></div>
-    <p class="note">Ø ${num.format(a.intake)} kcal gegessen an ${a.logged} von ${a.days} Tagen, Gewicht ${fmtSigned(a.kg_per_week)} kg pro Woche. FitPath rechnet bisher mit ${num.format(now)} kcal (Formel ${num.format(a.model)}${a.adjust ? `, Korrektur ${a.adjust > 0 ? "+" : "−"}${num.format(Math.abs(a.adjust))}` : ""}${a.activity ? `, Aktivität ${num.format(a.activity)}` : ""}).</p>
+    <p class="note">Bisher rechnet FitPath mit ${num.format(now)} kcal.</p>${more(`Ø ${num.format(a.intake)} kcal gegessen an ${a.logged} von ${a.days} Tagen, Gewicht ${fmtSigned(a.kg_per_week)} kg pro Woche. FitPath rechnet bisher mit ${num.format(now)} kcal (Formel ${num.format(a.model)}${a.adjust ? `, Korrektur ${a.adjust > 0 ? "+" : "−"}${num.format(Math.abs(a.adjust))}` : ""}${a.activity ? `, Aktivität ${num.format(a.activity)}` : ""}).`)}
     ${a.suggest ? `<button class="btn primary block" id="adj-apply">Budget anpassen: ${diff > 0 ? "+" : "−"}${num.format(Math.abs(diff))} kcal pro Tag (${effect})</button>`
       : a.confidence === "niedrig" ? `<p class="note">Für einen Vorschlag noch zu unsicher, das Gewicht schwankt stark. Regelmäßiger wiegen hilft.</p>`
       : `<p class="note">✅ Passt: Rechnung und Wirklichkeit liegen nah beieinander.</p>`}
@@ -2762,12 +2784,13 @@ function planCardHtml() {
       ${chipGroup("refeed", WEEKDAYS.map((d, i) => [i, d]), pl.refeed_days, true)}
       <p class="note" id="refeed-status">${refeedStatus()}</p>
       <div class="row"><button class="btn small" id="refeed-week">Nur diese Woche anders</button></div>
-      <p class="note">An Refeed-Tagen isst du auf Erhaltung, die übrigen Tage sind dafür etwas knapper – das Wochendefizit bleibt gleich. Gilt ab dieser Woche.</p>
+      ${more(`An Refeed-Tagen isst du auf Erhaltung, die übrigen Tage sind dafür etwas knapper – das Wochendefizit bleibt gleich. Gilt ab dieser Woche.`)}
     </div>
-    <div class="card"><div class="card-head"><h2>⏸ Pausen</h2><div class="row nowrap"><button class="btn small" data-pause-new="urlaub">+ Urlaub</button><button class="btn small" data-pause-new="erhaltung">+ Diätpause</button></div></div>
+    <div class="card"><h2>⏸ Pausen</h2>
       ${pl.pauses.length ? `<ul class="list">${pl.pauses.map(p => `<li><div class="bd"><b>${PAUSE_LABEL[p.kind]}</b><div class="meta">${fmtRange(p)} · ${state(p)}</div></div>
         ${state(p) === "läuft" ? `<button class="btn small" data-pause-end="${p.start}">Beenden</button>` : `<button class="btn small danger" data-pause-del="${p.start}" aria-label="Löschen">🗑</button>`}</li>`).join("")}</ul>` : ""}
-      <p class="note"><b>Urlaub</b>: nichts erfassen, keine Erinnerungen, die Serie reißt nicht ab. <b>Diätpause</b>: 1–2 Wochen auf Erhaltung, weiter erfassen. Danach geht es jeweils automatisch weiter. Auch nachträglich eintragbar.</p></div>`;
+      <div class="row nowrap"><button class="btn small grow" data-pause-new="urlaub">+ Urlaub</button><button class="btn small grow" data-pause-new="erhaltung">+ Diätpause</button></div>
+      ${more(`<b>Urlaub</b>: nichts erfassen, keine Erinnerungen, die Serie reißt nicht ab. <b>Diätpause</b>: 1–2 Wochen auf Erhaltung, weiter erfassen. Danach geht es jeweils automatisch weiter. Auch nachträglich eintragbar.`)}</div>`;
 }
 
 function bindPlanCard() {
@@ -2850,20 +2873,21 @@ async function viewMore() {
   view.innerHTML = `
     <div class="card"><div class="card-head"><h2>🎯 Ziele und Profil</h2><button class="btn small" id="edit-goals">Ändern</button></div>
       <p>${s.mode === "keep" ? "Gewicht halten" : `Abnehmen, ${num1.format(s.pace)} kg pro Woche`} · Ziel ${num1.format(s.goal_weight)} kg</p>
-      <p class="note">Grundumsatz ${num.format(b.bmr)} kcal × Aktivität ${String(s.activity).replace(".", ",")}${b.adjust ? ` ${b.adjust > 0 ? "+" : "−"} ${num.format(Math.abs(b.adjust))} kcal Korrektur (Statistik → Echter Bedarf)` : ""} = ${num.format(b.tdee)} kcal Bedarf${b.deficit ? ` − ${num.format(b.deficit)} kcal Defizit` : ""} = <b>${num.format(b.target)} kcal</b> = <b>${b.points} Punkte</b> pro Tag (bei ${num1.format(b.weight)} kg).
-      ${b.floor_hit ? `Untergrenze ${num.format(b.floor)} kcal greift – weniger wäre auf Dauer nicht gesund.` : ""}</p></div>
+      <p class="note">Budget: <b>${num.format(b.target)} kcal = ${b.points} Punkte</b> pro Tag</p>
+      ${b.floor_hit ? `<p class="note">Untergrenze ${num.format(b.floor)} kcal greift – weniger wäre auf Dauer nicht gesund.</p>` : ""}
+      ${more(`Grundumsatz ${num.format(b.bmr)} kcal × Aktivität ${String(s.activity).replace(".", ",")}${b.adjust ? ` ${b.adjust > 0 ? "+" : "−"} ${num.format(Math.abs(b.adjust))} kcal Korrektur (Statistik → Echter Bedarf)` : ""} = ${num.format(b.tdee)} kcal Bedarf${b.deficit ? ` − ${num.format(b.deficit)} kcal Defizit` : ""} = <b>${num.format(b.target)} kcal</b> = <b>${b.points} Punkte</b> pro Tag (bei ${num1.format(b.weight)} kg).`)}</div>
     ${planCardHtml()}
     <div class="card"><div class="card-head"><h2>🍲 Eigene Sachen</h2><button class="btn small" id="own">Verwalten</button></div>
-      <p class="note">Gerichte, gemerkte Mahlzeiten und eigene Lebensmittel ansehen, bearbeiten oder löschen.</p></div>
+      <p class="note">Gerichte, Mahlzeiten und eigene Lebensmittel</p></div>
     <div class="card"><h2>Anzeige</h2>${chipGroup("display", [["points", "Punkte"], ["kcal", "Kalorien"]], s.display)}
       <label class="f mt"><span>Design (nur dieses Gerät)</span></label>
       ${chipGroup("theme", [["system", "📱 System"], ["light", "☀️ Hell"], ["dark", "🌙 Dunkel"]], savedTheme())}
       <label class="f mt"><span>Stil (nur dieses Gerät)</span></label>
       ${chipGroup("style", [["lebendig", "Lebendig"], ["sachlich", "Sachlich"]], savedStyle())}
-      <p class="note">Lebendig: bunte Emojis, runde Formen. Sachlich: Linien-Icons, klare Kanten, ruhige Farben. Hell und Dunkel gibt es in beiden.</p>
+      <p class="note">Lebendig: bunte Emojis. Sachlich: Linien-Icons.</p>
       <label class="f mt"><span>Kohlenhydrate zusätzlich als</span></label>
       ${chipGroup("carb_unit", [["", "Aus"], ["be", "BE (12 g)"], ["ke", "KE (10 g)"]], s.carb_unit || "")}
-      <p class="note">Broteinheit (BE) = 12 g, Kohlenhydrateinheit (KE) = 10 g verwertbare Kohlenhydrate, auf halbe Einheiten gerundet. Steht dann bei jedem Eintrag, jeder Mahlzeit, im Tagesrückblick und beim Erfassen. Die Werte sind Schätzungen aus Datenbank und Portionsgrößen, zum Insulin-Dosieren höchstens eine Orientierung.</p>
+      <p class="note">Schätzwerte, zum Insulin-Dosieren höchstens eine Orientierung.</p>${more(`Broteinheit (BE) = 12 g, Kohlenhydrateinheit (KE) = 10 g verwertbare Kohlenhydrate, auf halbe Einheiten gerundet. Steht dann bei jedem Eintrag, jeder Mahlzeit, im Tagesrückblick und beim Erfassen. Die Werte sind Schätzungen aus Datenbank und Portionsgrößen, zum Insulin-Dosieren höchstens eine Orientierung.`)}
       <details class="more mt"><summary>So rechnet FitPath</summary>
         <p class="note"><b>Punkte je Eintrag</b> = kcal ÷ 35 + gesättigtes Fett ÷ 4 + Zucker ÷ 10 + Alkohol ÷ 8 − Eiweiß ÷ 10 − Ballaststoffe ÷ 5 (Gramm, nie unter 0, gerundet). Eiweiß und Ballaststoffe machen satt und senken die Punkte, Zucker, gesättigtes Fett und Alkohol erhöhen sie.</p>
         <p class="note"><b>0 Punkte</b>: frisches Obst und Gemüse, Pilze, Sprossen, gegarte Hülsenfrüchte (nicht Saft, Trockenobst, Konserven mit Zucker). Pro Lebensmittel änderbar.</p>
@@ -2876,11 +2900,11 @@ async function viewMore() {
       </details></div>
     ${S.ai ? `<div class="card"><h2>✨ KI</h2>
       <label class="switch"><span>Essen vom Foto schätzen</span><input type="checkbox" id="ai-photo-on" ${s.ai_photo ? "checked" : ""}></label>
-      <p class="note">Neuer Knopf beim Erfassen: Foto vom Teller machen, die KI schlägt Lebensmittel und Mengen vor. Das Foto geht dafür an den eingerichteten KI-Dienst. Mengen vom Foto bleiben grob, verstecktes Fett sieht die KI nicht. Wo es darauf ankommt, lieber wiegen.</p></div>` : ""}
+      <p class="note">Die KI schlägt Lebensmittel und Mengen vor. Das Foto geht dafür an den eingerichteten KI-Dienst.</p>${more(PHOTO_HELP, "Anleitung")}</div>` : ""}
     <div class="card"><h2>👟 Schritte</h2>
       <div class="grid2"><label class="f"><span>Grundlinie</span><input type="number" id="s-base" value="${s.steps_baseline}" step="500"></label>
       <label class="f"><span>Tagesziel</span><input type="number" id="s-goal" value="${s.steps_goal}" step="500"></label></div>
-      <p class="note">Die Grundlinie steckt schon im Alltags-Bedarf. Erst Schritte darüber geben Aktivitätspunkte.</p>
+      <p class="note">Erst Schritte über der Grundlinie geben Punkte.</p>
       <button class="btn small" id="s-save">Speichern</button></div>
     <div class="card"><h2>⏳ Intervallfasten</h2>
       ${chipGroup("fast_mode", [["", "Aus"], ["14:10", "14:10"], ["16:8", "16:8"], ["18:6", "18:6"]], s.fast_mode || "")}
@@ -2889,7 +2913,7 @@ async function viewMore() {
           <label class="f"><span>bis</span><input type="text" id="f-end" disabled></label></div>
         <label class="switch"><span>Erinnern, wenn das Fenster öffnet und 30 Minuten bevor es schließt</span><input type="checkbox" id="f-push" ${s.fast_push ? "checked" : ""}></label>
         <button class="btn small" id="f-save">Speichern</button></div>
-      <p class="note">Stunden Fasten : Stunden Essen. 14:10 ist ein sanfter Einstieg, 16:8 der Klassiker, 18:6 für Geübte. Die Fastenzeit misst FitPath aus den Uhrzeiten deiner Einträge, ein Start-Knopf ist nicht nötig. Wasser, Tee und schwarzer Kaffee (unter 10 kcal) brechen das Fasten nicht. Punkte und Budget bleiben gleich, es zählt weiter, wie viel du isst.</p>
+      <p class="note">Stunden Fasten : Stunden Essen</p>${more(`Stunden Fasten : Stunden Essen. 14:10 ist ein sanfter Einstieg, 16:8 der Klassiker, 18:6 für Geübte. Die Fastenzeit misst FitPath aus den Uhrzeiten deiner Einträge, ein Start-Knopf ist nicht nötig. Wasser, Tee und schwarzer Kaffee (unter 10 kcal) brechen das Fasten nicht. Punkte und Budget bleiben gleich, es zählt weiter, wie viel du isst.`)}
       <p class="note">Bei Diabetes mit Insulin oder Tabletten, in Schwangerschaft und Stillzeit, bei Untergewicht oder nach einer Essstörung vorher ärztlich abklären.</p></div>
     <div class="card"><div class="card-head"><h2>📲 Health Connect</h2><span class="pill${s.ingest_configured ? " good" : ""}">${s.ingest_configured ? "eingerichtet" : "aus"}</span></div>
       <div id="hc"><div class="empty">Lade …</div></div></div>
@@ -2897,7 +2921,7 @@ async function viewMore() {
       <p id="push-state" class="note">…</p>
       <div class="row"><button class="btn small primary" id="push-on">Auf diesem Gerät aktivieren</button><button class="btn small" id="push-test">Test</button></div>
       <label class="switch"><span>Erinnerungen senden</span><input type="checkbox" id="p-en" ${s.push_enabled ? "checked" : ""}></label>
-      <label class="switch"><span>Vor typischen Snack-Zeiten erinnern<br><small class="muted">lernt aus Snack-Einträgen und Heißhunger der letzten 3 Wochen</small></span><input type="checkbox" id="p-snack" ${s.snack_push ? "checked" : ""}></label>
+      <label class="switch"><span>Vor typischen Snack-Zeiten erinnern<br><small class="muted">lernt aus deinen Einträgen</small></span><input type="checkbox" id="p-snack" ${s.snack_push ? "checked" : ""}></label>
       <label class="f"><span>Wiegen an</span></label>${chipGroup("weigh_days", WEEKDAYS.map((d, i) => [i, d]), s.weigh_days, true)}
       <div class="grid3"><label class="f"><span>Wiegen um</span>${timeField("p-weigh", s.weigh_time)}</label>
         <label class="f"><span>Nichts erfasst um</span>${timeField("p-lunch", s.lunch_reminder, true)}</label>
@@ -2905,18 +2929,19 @@ async function viewMore() {
       <div class="grid3"><label class="f"><span>Ruhe ab</span>${timeField("p-qs", s.quiet_start)}</label>
         <label class="f"><span>Ruhe bis</span>${timeField("p-qe", s.quiet_end)}</label>
         <label class="f"><span>Höchstens/Tag</span><input type="number" id="p-max" value="${s.push_max_per_day}" min="0" max="10"></label></div>
-      <p class="note">Uhrzeiten im 24-Stunden-Format, z. B. 07:30 oder 2030. Leer = Erinnerung aus.</p>
+      <p class="note">Leer = Erinnerung aus</p>
       <button class="btn small" id="p-save">Speichern</button></div>
     <div class="card"><div class="card-head"><h2>🧭 Wenn-Dann-Pläne</h2><a class="btn small" href="#erfolge">🏅 Erfolge</a></div>
-      <p class="note">Für jeden Heißhunger-Auslöser eine feste Ersatzhandlung. Im SOS erscheint der passende Plan.</p>
+      <p class="note">Dein Plan je Auslöser, er erscheint im SOS.</p>
       <div id="plans">${plansHtml(s)}</div>
       <div class="row nowrap mt"><input type="text" id="new-trigger" class="grow" maxlength="40" placeholder="Neuer Auslöser, z. B. Feierabend"><button class="btn small" id="add-trigger">+</button></div>
       <button class="btn small mt" id="plans-save">Speichern</button></div>
-    <div class="card"><div class="card-head"><h2>📱 Geräte</h2><div class="row nowrap"><button class="btn small primary" id="dev-scan">QR scannen</button><button class="btn small" id="dev-code">Code eingeben</button></div></div><div id="devs"></div>
-      <p class="note">Neues Gerät: dort FitPath öffnen, hier auf <b>QR scannen</b> tippen oder die Zahl über <b>Code eingeben</b> eintippen. Ohne zweites Gerät geht auch ein <button class="linkbtn" id="dev-link">Anmeldelink</button>.</p></div>
+    <div class="card"><h2>📱 Geräte</h2><div id="devs"></div>
+      <div class="row nowrap"><button class="btn small primary grow" id="dev-scan">QR scannen</button><button class="btn small grow" id="dev-code">Code eingeben</button></div>
+      <p class="note">Neues Gerät: dort FitPath öffnen, hier scannen. Oder per <button class="linkbtn" id="dev-link">Anmeldelink</button>.</p></div>
     <div class="card"><h2>💾 Daten</h2><a class="btn small" href="/api/export">Export als JSON</a></div>
     <div class="card"><div class="card-head"><h2>ℹ️ Quellen</h2><span class="pill">FitPath ${esc(S.version || "")}</span></div>
-      <p class="note">Nährwerte: <b>Bundeslebensmittelschlüssel (BLS) 4.0</b>, Max Rubner-Institut (2025), Karlsruhe, DOI 10.25826/Data20251217-134202-0, Lizenz CC BY 4.0. Markenprodukte per Barcode: <b>Open Food Facts</b> (ODbL).</p>
+      <p class="note">Nährwerte: BLS 4.0 (Max Rubner-Institut, CC BY 4.0). Markenprodukte: Open Food Facts (ODbL).</p>${more(`Nährwerte: <b>Bundeslebensmittelschlüssel (BLS) 4.0</b>, Max Rubner-Institut (2025), Karlsruhe, DOI 10.25826/Data20251217-134202-0, Lizenz CC BY 4.0. Markenprodukte per Barcode: <b>Open Food Facts</b> (ODbL).`)}
       <p class="note">FitPath ersetzt keine ärztliche Beratung. Bei Vorerkrankungen, Schwangerschaft oder Essstörungen das Vorgehen mit Arzt oder Ärztin abstimmen.</p></div>`;
 
   bindChips(view, async (group, val) => {
@@ -3010,12 +3035,12 @@ async function loadHC() {
     ${st.configured ? `<p>Letzte Lieferung: <b>${last ? fmtAgo(last.ts) : "noch keine"}</b>${st.last_weight ? ` · letztes Gewicht ${num1.format(st.last_weight.value)} kg (${fmtDay(st.last_weight.day, { day: "2-digit", month: "2-digit" })})` : ""}</p>
       ${st.has_diag ? `<ul class="list">${st.types.map(t => `<li><span class="ic">${t.ok ? "✅" : "⚠️"}</span><div class="bd"><b>${t.label}</b><div class="meta">${esc(t.state)}</div></div></li>`).join("")}</ul>`
         : last ? `<p class="note">Details je Datentyp (Berechtigung, Datensätze) erscheinen nach der nächsten Lieferung.</p>` : ""}` :
-      `<p class="note">Schritte, Gewicht und Körperfett kommen automatisch, wenn die App <b>Life Dashboard Companion</b> (F-Droid, kostenlos, Open Source) Health Connect an FitPath schickt.</p>`}
+      `<p class="note">Schritte, Gewicht und Körperfett kommen automatisch über die App <b>Life Dashboard Companion</b>.</p>`}
     ${denied ? `<p class="note" style="color:var(--bad)">Zuletzt abgelehnt (${fmtAgo(denied.ts)}): ${esc(denied.summary.reason || "")}. Am einfachsten neu koppeln.</p>` : ""}
     <div class="row">${st.configured ? `<button class="btn small primary" id="hc-pair">Koppeln (QR-Code)</button><button class="btn small" id="hc-secret">Neues Geheimnis</button>`
       : `<button class="btn small primary" id="hc-secret">Einrichten</button>`}</div>
     <details class="more"><summary>Anleitung</summary><ol class="note">
-      <li>Life Dashboard Companion aus F-Droid installieren, Health-Connect-Zugriff erlauben für <b>Schritte, Gewicht, Körperfett, aktive Kalorien</b>.</li>
+      <li>Life Dashboard Companion (kostenlos, Open Source) aus F-Droid installieren, Health-Connect-Zugriff erlauben für <b>Schritte, Gewicht, Körperfett, aktive Kalorien</b>.</li>
       <li>In FitPath <b>Koppeln</b> tippen. Am PC den QR-Code mit dem Handy scannen (Kamera oder in Life Dashboard <b>Add destination → Scan a pairing code</b>). Ist FitPath auf dem Handy offen: <b>In Life Dashboard öffnen</b>.</li>
       <li>In Life Dashboard <b>Pair</b> tippen. Die App schickt sofort einen Test, hier erscheint „Test empfangen“.</li>
       <li><b>Daily totals in payload</b> anlassen (Standard). Für die Vergangenheit: <b>Send history</b> (z. B. 30 Tage).</li></ol>
@@ -3231,6 +3256,13 @@ function fitButtons() {
     b.style.fontSize = size + "px";
     while (b.scrollWidth > b.clientWidth && size > base * FIT_MIN) { size = Math.max(base * FIT_MIN, size - 0.5); b.style.fontSize = size + "px"; }
     if (b.scrollWidth > b.clientWidth) { b.classList.remove("fit"); b.style.fontSize = ""; }
+  }
+  for (const row of new Set([...document.querySelectorAll(".row > .btn.fit")].map(b => b.parentElement))) {   // Nachbarn gleich groß
+    const bs = $$(":scope > .btn:not(.icon)", row).filter(b => b.offsetParent);
+    if (bs.some(b => !b.classList.contains("fit"))) { bs.forEach(b => { b.classList.remove("fit"); b.style.fontSize = ""; }); continue; }
+    if (!bs.some(b => b.style.fontSize)) continue;
+    const min = Math.min(...bs.map(b => parseFloat(getComputedStyle(b).fontSize)));
+    bs.forEach(b => (b.style.fontSize = min + "px"));
   }
   fitChips();
 }
