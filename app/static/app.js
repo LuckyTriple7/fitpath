@@ -162,6 +162,13 @@ async function api(path, opts = {}) {
 
 function dayParam() { return curDay && curDay !== (S && S.today) ? `?day=${curDay}` : ""; }
 
+function showUpdate() {
+  const upd = (S.update || [])[0];
+  $("#app-upd").hidden = !upd;
+  if (upd) $("#app-upd").setAttribute("aria-label", `Update auf Version ${upd.version} verfügbar`);
+  $('.tabbar [data-tab="mehr"]').classList.toggle("has-upd", !!upd);
+}
+
 let bootVersion = null;   // Version des Servers, als diese Seite geladen wurde
 
 async function loadState() {
@@ -170,10 +177,7 @@ async function loadState() {
     bootVersion = bootVersion || S.version;
     if (!dayParam()) store("fp_state", S);
     if (S.version) $("#app-ver").textContent = "v" + S.version;
-    const upd = (S.update || [])[0];
-    $("#app-upd").hidden = !upd;
-    if (upd) $("#app-upd").setAttribute("aria-label", `Update auf Version ${upd.version} verfügbar`);
-    $('.tabbar [data-tab="mehr"]').classList.toggle("has-upd", !!upd);
+    showUpdate();
   } catch (e) {
     if (e instanceof AuthError) throw e;
     S = S || store("fp_state");
@@ -3296,8 +3300,22 @@ function viewOnboarding() {
 function setNet() { $("#netstate").hidden = navigator.onLine; }
 window.addEventListener("online", () => { setNet(); flushQueue().then(() => { S = null; render(); }); });
 window.addEventListener("offline", setNet);
+// Nur nach einer neuen Version sehen, ohne die Ansicht anzufassen: App bleibt offen oder ein Fenster ist auf
+async function checkUpdate() {
+  if (document.visibilityState !== "visible" || !S) return;
+  try {
+    const now = await api("/api/state");
+    S.update = now.update;
+    showUpdate();
+    // neu laden nur, wenn dabei keine Eingabe verloren geht
+    if (now.version !== bootVersion && $("#sheet").hidden && !document.activeElement.matches("input, textarea, select")) location.reload();
+  } catch (_) { /* offline */ }
+}
+setInterval(checkUpdate, 5 * 60 * 1000);
+
 document.addEventListener("visibilitychange", async () => {
-  if (document.visibilityState !== "visible" || !S || !$("#sheet").hidden) return;
+  if (document.visibilityState !== "visible" || !S) return;
+  if (!$("#sheet").hidden) return checkUpdate();
   try {
     const before = S.today;
     await flushQueue();
