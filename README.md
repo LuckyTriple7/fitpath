@@ -235,14 +235,26 @@ Erfassen per Text läuft optional über einen beliebigen OpenAI-kompatiblen Endp
 
 **Nährwerte vom Foto:** Kennt der Barcode-Scan ein Produkt nicht, gibt es im Formular „Eigenes Lebensmittel“ den Knopf **📷 Packung fotografieren**. Das Handy verkleinert das Foto (längste Seite 1.600 px, JPEG), FitPath schickt es an dasselbe Modell, die KI liest die Werte **je 100 g** ab (nie je Portion; kJ wird zu kcal, Alkohol % vol zu Gramm) und dazu Name, Marke und Portionsgröße, wenn lesbar. Die Werte landen markiert im Formular, gespeichert wird erst nach dem Prüfen. Ein zweites Foto (z. B. Vorderseite) ergänzt nur leere Felder wie den Namen. FitPath prüft die Antwort: Werte außerhalb sinnvoller Grenzen fallen weg, „davon gesättigt/Zucker“ größer als Fett/Kohlenhydrate gilt als verlesen, und passen die kcal nicht zu Eiweiß, Fett und Kohlenhydraten (mehr als 20 % bzw. 25 kcal daneben), erscheint „bitte prüfen“ (`app/ai.py`, `LABEL_SYSTEM`, `clean_label`). Das Modell muss Bilder verstehen (Claude Haiku/Sonnet, GPT-4o-mini …; bei reinen Textmodellen kommt „KI versteht keine Bilder“). An die KI geht nur das Foto, gespeichert wird es nicht. Kosten mit Haiku: etwa 0,1–0,3 Cent je Foto.
 
-**Essen vom Foto:** Standard aus, einschalten unter Mehr → **KI** → „Essen vom Foto schätzen“. Danach steht im Erfassen-Blatt der Knopf **🍽️ Essen fotografieren, KI schätzt**. Die KI nennt Lebensmittel und Mengen in Gramm, FitPath sucht sie in der eigenen Datenbank und rechnet daraus kcal und Punkte; erfasst wird nach der Bestätigung (`app/ai.py`, `PHOTO_SYSTEM`, `read_meal`).
-
-- **Größe:** Ein Foto allein verrät sie nicht, ein kleiner Teller aus der Nähe sieht aus wie ein großer von weiter weg. Deshalb einmal den Teller messen und den Durchmesser eintragen (das Gerät merkt ihn sich). Ohne Angabe nimmt die KI Besteck oder andere bekannte Gegenstände im Bild als Maßstab, sonst übliche Portionen.
-- **Spanne:** ± 25 % mit Teller-Durchmesser, ± 35 % mit Gegenstand, ± 50 % ohne Maßstab. Das sind Faustwerte, keine Messung (`PHOTO_SPREAD`).
-- **Korrigieren:** „Alles kleiner/größer“ ändert alle Mengen um 10 %. Eine selbst eingetippte Menge gilt als gewogen und bleibt dabei unverändert. Durchmesser oder Hinweis ändern und „Neu schätzen“ geht ohne neues Foto. Verstecktes Fett sieht die KI nicht, dafür ist das Hinweisfeld da („in Butter gebraten“).
-- **Datenschutz:** An die KI gehen Foto, Durchmesser und Hinweis, sonst nichts. Der Browser rechnet das Foto vorher neu, Standort und Kameradaten fallen dabei weg. FitPath speichert es nicht.
-
 Bei LiteLLM einen eigenen virtuellen Key mit kleinem Budget anlegen, der nur das gewählte Modell darf.
+
+### Essen vom Foto schätzen
+
+So geht's:
+
+1. Unter Mehr → **✨ KI** „Essen vom Foto schätzen“ einschalten (Standard: aus).
+2. Beim Erfassen auf **🍽️ Essen fotografieren, KI schätzt** tippen und ein Foto machen oder auswählen.
+3. Die KI schlägt Lebensmittel und Gramm vor, die Nährwerte kommen aus der eigenen Datenbank (BLS und eigene Lebensmittel). Erfasst wird erst nach der Bestätigung.
+
+Ein Foto allein verrät die Größe nicht: Ein kleiner Teller aus der Nähe sieht aus wie ein großer von weiter weg. Dagegen hilft:
+
+- **Maßstab:** Den Teller einmal messen und den Durchmesser eintragen, das Gerät merkt ihn sich. Ohne Angabe orientiert sich die KI an Besteck oder anderen bekannten Gegenständen im Bild, sonst an üblichen Portionen.
+- **Spanne:** Neben der Summe steht z. B. „eher 410 bis 690 kcal“. Das sind ± 25 % mit Teller-Durchmesser, ± 35 % mit Besteck und ± 50 % ohne Maßstab. Diese Werte sind Faustregeln, nicht gemessen (`PHOTO_SPREAD` in `app/ai.py`).
+- **Korrigieren:** „Alles kleiner/größer“ ändert alle Mengen um 10 %, selbst eingetippte bleiben gleich. „Neu schätzen“ geht ohne neues Foto, z. B. mit anderem Durchmesser oder Hinweis.
+
+Gut zu wissen:
+
+- **Grenzen:** Verstecktes Fett sieht die KI nicht, das gehört ins Hinweisfeld („in Butter gebraten“). Die vorgeschlagenen Lebensmittel vor dem Erfassen prüfen, jedes lässt sich gegen andere Treffer tauschen.
+- **Datenschutz:** An die KI gehen Foto, Durchmesser und Hinweis, sonst nichts. Der Browser rechnet das Foto vorher neu, Standort und Kameradaten fallen dabei weg. FitPath speichert es nicht.
 
 ## Anmeldung
 
