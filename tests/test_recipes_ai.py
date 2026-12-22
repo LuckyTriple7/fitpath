@@ -229,6 +229,38 @@ def test_ai_meal_photo(monkeypatch):
         c.__exit__(None, None, None)
 
 
+def test_ai_estimates_missing_food(monkeypatch):
+    c = client()
+    est = {"i": 0, "kcal": 250, "protein": 14, "fat": 13, "satfat": 2, "carbs": 19, "sugar": 1, "fiber": 1, "salt": 1.2}
+    calls = []
+
+    async def fake(system, user, max_tokens=700):
+        calls.append(user)
+        if system is ai.ESTIMATE_SYSTEM:
+            return json.dumps({"items": [est]})
+        return json.dumps({"items": [{"label": "Dino Xyznuggets", "search": "Xyznuggets", "grams": 90},
+                                     {"label": "Reis", "search": "Reis gekocht", "grams": 100}]})
+    monkeypatch.setattr(ai, "AI_KEY", "test")
+    monkeypatch.setattr(ai, "_complete", fake)
+    items = lambda: c.post("/api/ai/parse", headers=H, json={"text": "Nuggets mit Reis"}).json()["items"]
+    try:
+        first = items()
+        f = first[0]["candidates"][0]
+        assert f["id"] is None and f["kcal"] == 250 and f["brand"] == "KI-Schätzung" and f["points_100"] > 0
+        assert first[1]["candidates"][0]["id"] and "Reis" not in calls[1]      # nur Fehlendes wird geschätzt
+        # unstimmige Werte: kein Vorschlag, der Rest bleibt
+        est["kcal"] = 800
+        bad = items()
+        assert bad[0]["candidates"] == [] and bad[1]["candidates"]
+        # beim Erfassen angelegt, danach findet es die Suche ohne weitere Schätzung
+        fid = c.post("/api/foods", headers=H, json=f).json()["id"]
+        calls.clear()
+        assert items()[0]["candidates"][0]["id"] == fid and len(calls) == 1
+        c.delete(f"/api/foods/{fid}", headers=H)
+    finally:
+        c.__exit__(None, None, None)
+
+
 def test_clean_label_plausibility():
     d = ai.clean_label({"kcal": 100, "protein": 20, "fat": 20, "carbs": 30, "satfat": 25, "sugar": 10})
     assert d["satfat"] is None                                   # „davon“ größer als Fett: verlesen

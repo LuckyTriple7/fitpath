@@ -2007,7 +2007,7 @@ function showProposals(root, d, meal) {
       <input type="checkbox" data-on="${i}" ${it.candidates.length ? "checked" : "disabled"} style="width:22px;height:22px;accent-color:var(--accent);flex:none">
       <div class="bd"><b>${esc(it.label)}</b>
         ${it.candidates.length ? `<select data-c="${i}" style="margin-top:6px">${it.candidates.map((c, k) =>
-          `<option value="${k}">${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""} · ${c.zero ? "0 P" : isPoints() ? c.points_100 + " P" : Math.round(c.kcal) + " kcal"}/100 g</option>`).join("")}</select>`
+          `<option value="${k}">${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""} · ${c.zero ? "0 P" : isPoints() ? c.points_100 + " P" : Math.round(c.kcal) + " kcal"}/100 g</option>`).join("")}</select>${it.candidates[0].id ? "" : `<div class="meta" style="white-space:normal">Nicht in der Datenbank, Nährwerte geschätzt. Wird als eigenes Lebensmittel gespeichert.</div>`}`
           : `<div class="meta">Nichts Passendes gefunden („${esc(it.search)}“) – bitte über die Suche erfassen.</div>`}</div>
       ${it.candidates.length ? `${decField(`data-gr="${i}" style="width:84px;flex:none;text-align:right"`, numIn.format(it.grams))}<span class="muted">g</span>
         <span class="val" data-pv="${i}"></span>` : ""}</li>`).join("")}</ul>
@@ -2039,11 +2039,18 @@ function showProposals(root, d, meal) {
   out.oninput = e => { if (e.target.dataset.gr) d.items[e.target.dataset.gr].fixed = true; refresh(); }; out.onchange = refresh; refresh();
   $("#t-save", out).onclick = async () => {
     const m = chipVal(out, "t-meal") || meal, day = curDay || S.today;
-    const list = d.items.map((it, i) => ({ it, i })).filter(({ it, i }) => it.candidates.length && $(`[data-on="${i}"]`, out).checked && grams(i) > 0)
-      .map(({ it, i }) => ({ id: uuid(), food_id: pick(i).id, grams: grams(i), portion: it.label.slice(0, 40), meal: m, day }));
-    if (!list.length) return toast("Nichts ausgewählt");
+    const chosen = d.items.map((it, i) => ({ it, i })).filter(({ it, i }) => it.candidates.length && $(`[data-on="${i}"]`, out).checked && grams(i) > 0);
+    if (!chosen.length) return toast("Nichts ausgewählt");
+    const btn = $("#t-save", out); btn.disabled = true;      // doppelter Tipp legte Lebensmittel doppelt an
+    try {
+      for (const { i } of chosen) {                          // id gleich merken: ein zweiter Versuch legt nichts doppelt an
+        const f = pick(i);
+        if (!f.id) f.id = (await api("/api/foods", { method: "POST", body: f })).id;
+      }
+    } catch (e) { btn.disabled = false; return toast(e.message); }
+    const list = chosen.map(({ it, i }) => ({ id: uuid(), food_id: pick(i).id, grams: grams(i), portion: it.label.slice(0, 40), meal: m, day }));
     try { await api("/api/log", { method: "POST", body: list }); await loadState(); }
-    catch (e) { return toast(e.message); }
+    catch (e) { btn.disabled = false; return toast(e.message); }
     vibrate(30); lists = null; closeSheet(); viewToday();
     toast(`${list.length} ${list.length === 1 ? "Eintrag" : "Einträge"} erfasst`);
   };

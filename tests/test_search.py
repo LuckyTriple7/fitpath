@@ -43,6 +43,12 @@ def test_pizzabroetchen():
     assert salami["portions"][0]["name"] == "1 Pizza"                                   # echte Pizza unverändert
 
 
+def test_sosse_finds_sauce():
+    assert top("Kräutersoße")["name"].startswith("Kräutersauce")
+    assert top("Tomatensoße")["name"].startswith("Tomatensauce")
+    assert top("Bratensoße")["name"].startswith("Bratensoße")
+
+
 def test_search_robust_but_unchanged():
     assert top("Kaese")["name"] == top("Käse")["name"]
     assert top("Brötch")["name"] == top("Brötchen")["name"]

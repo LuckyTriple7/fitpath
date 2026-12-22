@@ -227,6 +227,9 @@ def search(conn, q: str, limit: int = 40) -> list:
         alt = [re.sub(r"([aou])e", r"\1", t) for t in tokens]
         if alt != tokens:
             variants.append((alt, 0))
+    for a, b in (("sosse", "sauce"), ("sauce", "sosse")):      # BLS schreibt mal „Bratensoße“, mal „Tomatensauce“
+        if a in qn:
+            variants.append(([t.replace(a, b) for t in tokens], 0))
     variants += [(syn.split(), SYNONYM_BONUS) for syn in _synonyms(qn)]
     uses = dict(conn.execute("SELECT food_id, COUNT(*) FROM food_log WHERE food_id IS NOT NULL GROUP BY food_id")
                 .fetchall())

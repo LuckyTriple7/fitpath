@@ -11,6 +11,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ### Hinzugefügt
 - Packung fotografieren: „Bild auswählen“ für ein schon vorhandenes Foto.
+- Erfassen per Foto und Text: Findet die Suche ein Lebensmittel nicht (z. B. Dino-Nuggets), schätzt die KI die Nährwerte. Der Eintrag ist als „KI-Schätzung“ markiert und wird beim Erfassen als eigenes Lebensmittel gespeichert.
+- Suche: „Soße“ findet auch „Sauce“ und umgekehrt.
 
 ## [0.33.0] – 2026-12-22
 

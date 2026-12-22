@@ -24,7 +24,7 @@ import re
 
 import httpx2
 
-from . import diary, foods
+from . import db, diary, foods
 
 def _env(*names: str, default: str = "") -> str:
     """Erster gesetzter Wert; die alten Namen (LITELLM_…) gelten weiter."""
@@ -60,7 +60,9 @@ SEARCH_RULE = """- search: Suchbegriff wie in einer deutschen Nährwerttabelle (
   "Kartoffel gekocht", "Hähnchen Brustfilet gebraten", "Apfel roh", "Banane roh", "Joghurt mild",
   "Pils", "Colagetränk", "Pizza Margherita", "Bratwurst", "Pommes frites",
   "Broccoli gekocht", "Erbse grün gekocht", "Tomatensauce", "Bechamelsauce", "Bratensoße dunkel",
-  "Joghurt-Dressing", "Essigmarinade für Salat".
+  "Joghurt-Dressing", "Essigmarinade für Salat", "Kräutersauce", "Hähnchenbrustfilet paniert".
+  Ausgefallene Namen auf das übliche Gericht zurückführen: Chicken Nuggets → "Hähnchenbrustfilet paniert",
+  "cremige Soße mit Kräutern" → "Kräutersauce".
   Bei Markenprodukten die Produktart (z. B. "Nuss-Nougat-Creme" statt Markenname).
 """
 
@@ -235,8 +237,9 @@ async def read_meal(conn_factory, image: str, plate_cm: float | None, hint: str)
     if scale == "teller" and not plate_cm:       # Teller gesehen, aber die Größe ist nur geraten
         scale = "keiner"
     with conn_factory() as conn:
-        return {**match_items(conn, parsed), "spread": PHOTO_SPREAD[scale], "scale": scale,
-                "basis": str(parsed.get("basis") or "").strip()[:200]}
+        data = match_items(conn, parsed)
+    return {**await estimate_missing(data), "spread": PHOTO_SPREAD[scale], "scale": scale,
+            "basis": str(parsed.get("basis") or "").strip()[:200]}
 
 
 def extract_json(text: str) -> dict:
@@ -267,7 +270,39 @@ def match_items(conn, parsed: dict) -> dict:
     return {"meal": meal, "items": out}
 
 
+ESTIMATE_SYSTEM = """Du schätzt Nährwerte je 100 g verzehrfertig für Lebensmittel, die in einer deutschen Nährwerttabelle fehlen.
+Du bekommst eins pro Zeile mit Nummer. Nimm typische Werte vergleichbarer Produkte im deutschen Handel.
+Antworte ausschließlich mit JSON, ein Eintrag je Zeile:
+{"items": [{"i": 0, "kcal": 0, "protein": 0, "fat": 0, "satfat": 0, "carbs": 0, "sugar": 0, "fiber": 0, "salt": 0, "alcohol_vol": 0}]}
+- Alle Werte in Gramm, kcal passend zu Eiweiß, Fett und Kohlenhydraten. alcohol_vol: % vol, nur bei alkoholischen Getränken.
+- Kennst du das Lebensmittel nicht: Zeile weglassen."""
+
+
+async def estimate_missing(data: dict) -> dict:
+    """Ohne Treffer in der Datenbank: Nährwerte von der KI schätzen lassen, als einziger Vorschlag ohne id.
+    Die Oberfläche legt ihn erst beim Erfassen als eigenes Lebensmittel an."""
+    missing = [it for it in data["items"] if not it["candidates"] and it["label"]]
+    if not missing:
+        return data
+    try:
+        lines = "\n".join(f"{i}: {it['label']} ({it['search']})" for i, it in enumerate(missing))
+        parsed = extract_json(await _complete(ESTIMATE_SYSTEM, lines, max_tokens=1200))
+        for raw in parsed.get("items") or []:
+            i, v = raw.get("i"), clean_label(raw)
+            # ohne kcal oder mit unstimmigen Werten lieber kein Vorschlag
+            if not isinstance(i, int) or not 0 <= i < len(missing) or v["kcal"] is None or v["warnings"]:
+                continue
+            food = dict.fromkeys(c.strip() for c in foods.FOOD_COLS.split(","))
+            food |= {k: v[k] for k in db.NUTRIENTS}
+            food |= {"source": "custom", "name": missing[i]["label"], "brand": "KI-Schätzung"}
+            missing[i]["candidates"] = [foods.as_dict(food)]
+    except Exception as exc:          # Zugabe: die übrigen Vorschläge bleiben auch ohne Schätzung nutzbar
+        print(f"KI-Schätzung: {exc}", flush=True)
+    return data
+
+
 async def parse_meal(conn_factory, text: str) -> dict:
     parsed = extract_json(await _complete(PARSE_SYSTEM, text))
     with conn_factory() as conn:
-        return match_items(conn, parsed)
+        data = match_items(conn, parsed)
+    return await estimate_missing(data)
