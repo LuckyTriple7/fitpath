@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.35.0] – 2026-12-22
+
 ### Geändert
 - Oberfläche aufgeräumt: kleinere Schrift, einheitliche Abstände, kompaktere Knöpfe und Listen. Je Karte steht höchstens ein kurzer Hinweis, Ausführliches klappt über „Mehr dazu“ auf. Gesundheitshinweise bleiben immer sichtbar.
 - Essen vom Foto: kurze Info statt langer Beschreibung, die genaue Anleitung öffnet der Knopf **?** neben der Überschrift.
