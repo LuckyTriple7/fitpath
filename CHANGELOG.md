@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.37.2] – 2026-12-22
+
 ### Behoben
 - Nach einem Update lief auf dem Handy der alte App-Code weiter, bis man die App ganz beendete (neue Funktionen fehlten, z. B. die Markenprodukte). FitPath lädt sich jetzt selbst neu, sobald man nach einem Update zur App zurückkehrt.
 
