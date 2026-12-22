@@ -270,9 +270,11 @@ def search(conn, q: str, limit: int = 40) -> list:
     return out
 
 
-def search_brands(conn, q: str) -> list:
+def search_brands(conn, q: str) -> list | None:
     """Markenprodukte, die noch nicht in der eigenen Datenbank stehen (die findet search). Ohne id:
-    Beim Auswählen übernimmt sie barcode() über den Code."""
+    Beim Auswählen übernimmt sie barcode() über den Code. None: Der Auszug ist noch nicht geladen."""
+    if not brands.info():
+        return None
     hits = brands.search(_norm(q))
     known = {r[0] for r in conn.execute(
         f"SELECT code FROM foods WHERE source IN ('off', 'custom') AND hidden = 0 AND code IN ({','.join('?' * len(hits))})",

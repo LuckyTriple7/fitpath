@@ -21,7 +21,7 @@ URL = f"https://github.com/LuckyTriple7/fitpath/releases/download/marken/marken-
 PATH = os.path.join(db.DATA_DIR, "marken.db")
 ETAG = PATH + ".etag"
 MAX_BYTES = 300_000_000
-EVERY, RETRY = 24 * 3600, 3600
+EVERY, RETRY = 24 * 3600, 5 * 60
 COLS = "code, name, brand, kcal, protein, fat, satfat, carbs, sugar, fiber, alcohol, salt, serving_g, package_g"
 
 
@@ -112,13 +112,13 @@ def load() -> bool:
 
 
 async def loop() -> None:
-    await asyncio.sleep(45)
+    await asyncio.sleep(3)
     while True:
         try:
             if await asyncio.to_thread(load):
                 print(f"Markenprodukte geladen: {info()}", flush=True)
             wait = EVERY
         except Exception as exc:
-            print(f"Markenprodukte nicht geladen: {type(exc).__name__}", flush=True)
+            print(f"Markenprodukte nicht geladen, neuer Versuch in 5 Minuten: {type(exc).__name__}: {str(exc)[:200]}", flush=True)
             wait = RETRY
         await asyncio.sleep(wait)

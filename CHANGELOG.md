@@ -6,6 +6,12 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Behoben
+- Nach einem Update lief auf dem Handy der alte App-Code weiter, bis man die App ganz beendete (neue Funktionen fehlten, z. B. die Markenprodukte). FitPath lädt sich jetzt selbst neu, sobald man nach einem Update zur App zurückkehrt.
+
+### Geändert
+- Markenprodukte: FitPath lädt sie direkt nach dem Start statt nach 45 Sekunden und versucht es bei einem Fehler nach 5 Minuten erneut (bisher nach einer Stunde). Fehlt die Liste noch, sagt die Suche das, statt einfach nichts zu finden.
+
 ## [0.37.1] – 2026-12-22
 
 ### Behoben

@@ -162,9 +162,12 @@ async function api(path, opts = {}) {
 
 function dayParam() { return curDay && curDay !== (S && S.today) ? `?day=${curDay}` : ""; }
 
+let bootVersion = null;   // Version des Servers, als diese Seite geladen wurde
+
 async function loadState() {
   try {
     S = await api("/api/state" + dayParam());
+    bootVersion = bootVersion || S.version;
     if (!dayParam()) store("fp_state", S);
     if (S.version) $("#app-ver").textContent = "v" + S.version;
     const upd = (S.update || [])[0];
@@ -1550,14 +1553,15 @@ function openAdd(meal, query = "") {
       $("#add-tabs", root).innerHTML = "";
       try {
         const [hits, marken] = await Promise.all([api(`/api/foods/search?q=${encodeURIComponent(term)}`),
-          api(`/api/foods/brands?q=${encodeURIComponent(term)}`).catch(() => [])]);
+          api(`/api/foods/brands?q=${encodeURIComponent(term)}`).catch(() => null)]);
         if (my !== seq) return;
+        const wait = marken ? "" : `<p class="note">Markenprodukte sind noch nicht geladen, bitte später noch einmal suchen.</p>`;
         res._hits = hits;
         // Eigene und BLS-Treffer zuerst; viele davon einklappen, damit die Marken nicht weit unten stehen
-        const top = marken.length ? 10 : hits.length;
-        res.innerHTML = hits.length || marken.length ? (hits.length ? foodList(hits.slice(0, top)) : "")
+        const top = marken && marken.length ? 10 : hits.length;
+        res.innerHTML = wait + (hits.length || (marken && marken.length) ? (hits.length ? foodList(hits.slice(0, top)) : "")
           + (hits.length > top ? `<details class="more"><summary>${hits.length - top} weitere anzeigen</summary>${foodList(hits.slice(top))}</details>` : "")
-          + (marken.length ? `<h3 class="mt">Markenprodukte</h3>${foodList(marken)}` : "") : `<div class="empty">Nichts gefunden. Anders schreiben, scannen oder eigenes anlegen.</div>`;
+          + (marken && marken.length ? `<h3 class="mt">Markenprodukte</h3>${foodList(marken)}` : "") : `<div class="empty">Nichts gefunden. Anders schreiben, scannen oder eigenes anlegen.</div>`);
       } catch (_) { res.innerHTML = `<div class="empty">Offline – Suche geht nur mit Verbindung.</div>`; }
     };
     q.oninput = () => { clearTimeout(timer); timer = setTimeout(runSearch, 180); };
@@ -3277,6 +3281,7 @@ document.addEventListener("visibilitychange", async () => {
     const before = S.today;
     await flushQueue();
     await loadState();
+    if (S.version !== bootVersion) return location.reload();   // Server aktualisiert: Android hält den alten Code sonst im Speicher
     if (S.today !== before) curDay = null;
     const r = (location.hash || "#heute").slice(1);
     if (r === "heute" || r === "") viewToday();

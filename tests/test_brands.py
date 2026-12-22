@@ -78,10 +78,11 @@ def test_bad_download_keeps_old_file(packed, monkeypatch, damage):
 
 
 def test_pick_saves_without_asking_online(packed, monkeypatch):
+    c = client()
+    assert c.get("/api/foods/brands", params={"q": "dino"}).json() is None       # noch nicht geladen: die App sagt es
     serve(monkeypatch, httpx2.Response(200, content=iter([packed])))
     brands.load()
     monkeypatch.setattr(httpx2, "get", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("nicht online fragen")))
-    c = client()
     with db.connect() as conn:
         conn.execute("DELETE FROM foods WHERE source = 'off'")
     hit = c.get("/api/foods/brands", params={"q": "Dino Nuggets"}).json()[0]
