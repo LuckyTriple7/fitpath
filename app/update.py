@@ -1,4 +1,4 @@
-"""Neue Version? Fragt einmal am Tag die GitHub-Releases ab. Aktualisiert wird außerhalb der App (z. B. Dockge)."""
+"""Neue Version? Fragt alle 15 Minuten die GitHub-Releases ab. Aktualisiert wird außerhalb der App (z. B. Dockge)."""
 
 import asyncio
 import re
@@ -8,7 +8,7 @@ import httpx2
 from . import __version__
 
 URL = "https://api.github.com/repos/LuckyTriple7/fitpath/releases?per_page=20"
-EVERY, RETRY = 24 * 3600, 3600
+EVERY = 15 * 60               # GitHub erlaubt ohne Anmeldung 60 Anfragen pro Stunde
 _releases: list[dict] = []   # nur im Speicher: Nach einem Update startet der Container ohnehin neu
 
 
@@ -46,8 +46,6 @@ async def loop() -> None:
     while True:
         try:
             await check()
-            wait = EVERY
         except Exception as exc:
             print(f"Update-Prüfung: {type(exc).__name__}", flush=True)
-            wait = RETRY
-        await asyncio.sleep(wait)
+        await asyncio.sleep(EVERY)
