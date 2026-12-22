@@ -1,0 +1,44 @@
+name: Markenprodukte
+
+# Filtert den Open-Food-Facts-Export auf Deutschland und legt die kleine Datei im Release „marken“ ab.
+# FitPath lädt sie von dort (app/brands.py). Zu wenige Produkte: tools/marken.py bricht ab, die alte Datei bleibt.
+on:
+  schedule:
+    - cron: "41 3 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: marken
+
+jobs:
+  marken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: py
+        run: echo "version=$(sed -nE 's/^FROM python:([0-9]+\.[0-9]+).*/\1/p' Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.py.outputs.version }}
+          cache: pip
+      - run: pip install -r requirements.txt duckdb==2.0.1
+      - run: python tools/marken.py marken-v1.db
+      - run: gzip -9n marken-v1.db
+      - name: Datei im Release „marken“ ersetzen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          Kein FitPath-Release: Datei mit Markenprodukten, die FitPath selbst lädt. Wird wöchentlich ersetzt.
+
+          Enthält Informationen aus [Open Food Facts](https://world.openfoodfacts.org), verfügbar unter der
+          [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/1-0/). Dieser Auszug steht unter derselben Lizenz.
+          EOF
+          gh release view marken >/dev/null 2>&1 || \
+            gh release create marken --prerelease --latest=false --title "Markenprodukte (Open Food Facts)" --notes-file notes.md
+          gh release upload marken marken-v1.db.gz --clobber

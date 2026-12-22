@@ -197,7 +197,7 @@ Alle Faktoren stehen in `app/points.py`. Einträge speichern die Nährwerte als 
 | Quelle | Lizenz | Weg |
 |---|---|---|
 | Bundeslebensmittelschlüssel (BLS) 4.0 | CC BY 4.0, Herausgeber Max Rubner-Institut | `seed/bls40.csv.gz` (210 KB, 7.140 Lebensmittel, Werte je 100 g), beim ersten Start importiert |
-| Open Food Facts | ODbL | nur Barcode-Abfrage (`/api/v2/product/<code>`), Ergebnis lokal gespeichert; höchstens 10 Abfragen/min (erlaubt 15). Keine Suche über die API (deren Regeln verbieten Suche beim Tippen) |
+| Open Food Facts | ODbL | Suche in einem Auszug auf dem eigenen Server (siehe unten); unbekannte Barcodes per Abfrage (`/api/v2/product/<code>`), Ergebnis lokal gespeichert; höchstens 10 Abfragen/min (erlaubt 15). Keine Suche über die API (deren Regeln verbieten Suche beim Tippen) |
 
 Zitierweise BLS: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 – Deutsche Nährstoffdatenbank. Karlsruhe. DOI: 10.25826/Data20251217-134202-0
 
@@ -228,6 +228,16 @@ Technik (`app/ingest.py`): Signatur `X-Signature: sha256=<HMAC-SHA256>` über de
 Das Format ist als [Life Dashboard Protocol](https://github.com/owen282000/life-dashboard-protocol) offen beschrieben. `tests/test_protocol.py` schickt dessen offizielle Testfälle der Stufe MUST (Version 1.3.0, Datei in `tests/vectors/`) an den Webhook und prüft die Antwortcodes. Was FitPath speichert, prüft der Test nicht.
 
 Größe: Eine Lieferung kann einige MB haben (vor allem beim Nachladen der Vergangenheit). FitPath nimmt bis 12 MB an. Zeigt das Zustellprotokoll der App `413`, im Reverse Proxy die erlaubte Größe erhöhen (z. B. `client_max_body_size 16m;`).
+
+### Markenprodukte in der Suche
+
+Der volle Export von Open Food Facts ist mehrere GB groß. Deshalb filtert ihn GitHub einmal pro Woche (`.github/workflows/marken.yml`, `tools/marken.py`) und legt das Ergebnis im Release [`marken`](https://github.com/LuckyTriple7/fitpath/releases/tag/marken) ab, ebenfalls unter ODbL:
+
+- nur Produkte für Deutschland mit Name, kcal, Eiweiß, Fett und Kohlenhydraten
+- ohne unglaubwürdige Werte (kcal passen nicht zu den Nährwerten, z. B. kJ statt kcal)
+- deutsche Namen und oft gescannte Produkte zuerst, gleiche Produkte nur einmal
+
+FitPath sieht einmal am Tag nach, lädt eine neue Datei nach `data/marken.db` (gut 40 MB, kann jederzeit gelöscht werden und muss nicht ins Backup) und sucht nur dort. Suchbegriffe verlassen den Server nicht. In die eigene Datenbank kommt ein Produkt erst beim Antippen. Die Daten pflegen Freiwillige, einzelne Werte können falsch sein.
 
 ## KI und Datenschutz
 
@@ -299,6 +309,7 @@ Uhrzeiten und Zahlen gibt die App unabhängig von der Browsersprache ein: Uhrzei
 | `app/swaps.py` | Lieber-Tausch: Alternativen je Gelüst (BLS-Codes), Reihenfolge nach Nutzung |
 | `app/ingest.py` | Health-Connect-Webhook, Koppel-Link, Diagnose |
 | `app/ai.py` | KI: Erfassen per Text und Essensfoto, Nährwerte vom Foto der Packung |
+| `app/brands.py`, `tools/marken.py` | Markenprodukte: Auszug laden und durchsuchen, Auszug bauen (GitHub, wöchentlich) |
 | `app/update.py` | Tägliche Abfrage der GitHub-Releases für die Update-Anzeige |
 | `app/push.py` | VAPID (erzeugt beim ersten Start), Erinnerungen alle 5 Minuten |
 | `app/auth.py`, `app/cli.py`, `app/backup.py` | Einmal-Links, Kopplung per QR-Code/Code, Geräte, Kommandozeile, tägliche Sicherung |

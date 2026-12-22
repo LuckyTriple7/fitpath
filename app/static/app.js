@@ -1549,16 +1549,28 @@ function openAdd(meal, query = "") {
       if (!term) { showLists(); return; }
       $("#add-tabs", root).innerHTML = "";
       try {
-        const hits = await api(`/api/foods/search?q=${encodeURIComponent(term)}`);
+        const [hits, marken] = await Promise.all([api(`/api/foods/search?q=${encodeURIComponent(term)}`),
+          api(`/api/foods/brands?q=${encodeURIComponent(term)}`).catch(() => [])]);
         if (my !== seq) return;
         res._hits = hits;
-        res.innerHTML = hits.length ? foodList(hits) : `<div class="empty">Nichts gefunden. Anders schreiben, scannen oder eigenes anlegen.</div>`;
+        // Eigene und BLS-Treffer zuerst; viele davon einklappen, damit die Marken nicht weit unten stehen
+        const top = marken.length ? 10 : hits.length;
+        res.innerHTML = hits.length || marken.length ? (hits.length ? foodList(hits.slice(0, top)) : "")
+          + (hits.length > top ? `<details class="more"><summary>${hits.length - top} weitere anzeigen</summary>${foodList(hits.slice(top))}</details>` : "")
+          + (marken.length ? `<h3 class="mt">Markenprodukte</h3>${foodList(marken)}` : "") : `<div class="empty">Nichts gefunden. Anders schreiben, scannen oder eigenes anlegen.</div>`;
       } catch (_) { res.innerHTML = `<div class="empty">Offline – Suche geht nur mit Verbindung.</div>`; }
     };
     q.oninput = () => { clearTimeout(timer); timer = setTimeout(runSearch, 180); };
     res.onclick = async e => {
       const tp = e.target.closest("[data-tpl-open]");
       if (tp) { const t = (S.templates || []).find(x => x.id === tp.dataset.tplOpen); return t && openTemplate(t, curMeal()); }
+      const br = e.target.closest("[data-code]");
+      if (br) {                                     // Markenprodukt: erst beim Antippen in die eigene Datenbank übernehmen
+        try {
+          const r = await api(`/api/foods/barcode/${br.dataset.code}`);
+          return r.food ? openAmount(r.food, curMeal()) : toast("Produkt gerade nicht verfügbar");
+        } catch (err) { return toast(err.message); }
+      }
       const li = e.target.closest("[data-food]"); if (!li) return;
       const all = [...(lists ? [...((lists.by_meal || {})[curMeal()] || []), ...lists.recent, ...lists.favorites, ...lists.custom, ...(lists.eatout || [])] : [])];
       let food = all.find(f => f.id === +li.dataset.food) || (res._hits || []).find(f => f.id === +li.dataset.food);
@@ -1590,8 +1602,8 @@ function eatoutList(items) {
 }
 
 function foodList(items) {
-  return `<ul class="list">${items.map(f => `<li class="tap" data-food="${f.id}"><span class="dot ${f.ampel}"></span>
-    <div class="bd"><b>${f.fav ? "★ " : ""}${esc(f.name)}</b><div class="meta">${f.brand ? esc(f.brand) + " · " : ""}${Math.round(f.kcal || 0)} kcal/100 g${f.source === "off" ? " · 📦" : f.source === "custom" ? " · ✏️" : f.source === "recipe" ? " · 🍲 Gericht" : f.source === "eatout" ? " · 🍽️" : ""}</div></div>
+  return `<ul class="list">${items.map(f => `<li class="tap" ${f.id ? `data-food="${f.id}"` : `data-code="${esc(f.code)}"`}><span class="dot ${f.ampel}"></span>
+    <div class="bd"><b>${f.fav ? "★ " : ""}${esc(f.name)}</b><div class="meta">${f.brand ? esc(f.brand) + " · " : ""}${Math.round(f.kcal || 0)} kcal/100 g${f.source === "off" && f.id ? " · 📦" : f.source === "custom" ? " · ✏️" : f.source === "recipe" ? " · 🍲 Gericht" : f.source === "eatout" ? " · 🍽️" : ""}</div></div>
     <span class="val">${f.zero ? `<span class="zero">0 P</span>` : isPoints() ? `${f.points_100} P` : ""}<div class="meta" style="font-weight:400">${f.last_grams ? fmtG(f.last_grams) : "je 100 g"}</div></span></li>`).join("")}</ul>`;
 }
 
@@ -2960,7 +2972,8 @@ async function viewMore() {
       <p class="note">Neues Gerät: dort FitPath öffnen, hier scannen. Oder per <button class="linkbtn" id="dev-link">Anmeldelink</button>.</p></div>
     <div class="card"><h2>💾 Daten</h2><a class="btn small" href="/api/export">Export als JSON</a></div>
     <div class="card"><div class="card-head"><h2>ℹ️ Quellen</h2><span class="pill">FitPath ${esc(S.version || "")}</span></div>
-      <p class="note">Nährwerte: BLS 4.0 (Max Rubner-Institut, CC BY 4.0). Markenprodukte: Open Food Facts (ODbL).</p>${more(`Nährwerte: <b>Bundeslebensmittelschlüssel (BLS) 4.0</b>, Max Rubner-Institut (2025), Karlsruhe, DOI 10.25826/Data20251217-134202-0, Lizenz CC BY 4.0. Markenprodukte per Barcode: <b>Open Food Facts</b> (ODbL).`)}
+      <p class="note">Nährwerte: BLS 4.0 (Max Rubner-Institut, CC BY 4.0). Markenprodukte: Open Food Facts (ODbL)${S.brands
+        ? `, ${num.format(S.brands.count)} Produkte, Stand ${fmtDay(S.brands.date, { day: "2-digit", month: "2-digit", year: "numeric" })}` : ""}.</p>${more(`Nährwerte: <b>Bundeslebensmittelschlüssel (BLS) 4.0</b>, Max Rubner-Institut (2025), Karlsruhe, DOI 10.25826/Data20251217-134202-0, Lizenz CC BY 4.0. Markenprodukte in der Suche und per Barcode: <b>Open Food Facts</b> (ODbL), von Freiwilligen gepflegt, einzelne Werte können falsch sein.`)}
       <p class="note">FitPath ersetzt keine ärztliche Beratung. Bei Vorerkrankungen, Schwangerschaft oder Essstörungen das Vorgehen mit Arzt oder Ärztin abstimmen.</p></div>`;
 
   bindChips(view, async (group, val) => {

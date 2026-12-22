@@ -14,7 +14,7 @@ import httpx2
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
-from . import __version__, adaptive, ai, auth, eatout, backup, body, db, diary, fasting, foods, ingest, meals, motivation, plan, points, push, recipe_import, review, swaps, training, update
+from . import __version__, adaptive, ai, auth, eatout, backup, body, brands, db, diary, fasting, foods, ingest, meals, motivation, plan, points, push, recipe_import, review, swaps, training, update
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 MAX_INGEST_BYTES = 12 * 1024 * 1024
@@ -31,7 +31,7 @@ async def lifespan(app):
         foods.ensure_seed(conn)
         eatout.sync(conn)
     push.ensure_vapid()
-    tasks = [asyncio.create_task(push.loop()), asyncio.create_task(backup.loop()), asyncio.create_task(update.loop())]
+    tasks = [asyncio.create_task(m.loop()) for m in (push, backup, update, brands)]
     yield
     for task in tasks:
         task.cancel()
@@ -322,6 +322,7 @@ def _state(conn, day: str | None = None) -> dict:
         "ai": ai.available(),
         "version": __version__,
         "update": update.available(),
+        "brands": brands.info(),
         "server_time": db.iso(db.now_utc()),
     }
 
@@ -383,6 +384,12 @@ async def budget_preview(request: Request, device=Depends(auth.require)):
 def food_search(q: str = "", device=Depends(auth.require)):
     with db.connect() as conn:
         return foods.search(conn, q[:80])
+
+
+@app.get("/api/foods/brands")
+def food_brands(q: str = "", device=Depends(auth.require)):
+    with db.connect() as conn:
+        return foods.search_brands(conn, q[:80])
 
 
 @app.get("/api/foods/lists")

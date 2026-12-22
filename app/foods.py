@@ -3,9 +3,10 @@
 Quellen:
 - BLS 4.0 (Max Rubner-Institut, CC BY 4.0) als Seed-Datei seed/bls40.csv.gz,
   wird beim ersten Start importiert.
-- Open Food Facts (ODbL) nur per Barcode-Abfrage, Ergebnis lokal gespeichert.
+- Open Food Facts (ODbL): Markenprodukte aus einem lokalen Auszug (brands.py), sonst
+  per Barcode-Abfrage, Ergebnis lokal gespeichert.
   Die Such-API darf laut Open Food Facts nicht für Suche beim Tippen genutzt
-  werden, deshalb sucht FitPath nur in der eigenen Datenbank.
+  werden, deshalb sucht FitPath nur in Daten auf dem eigenen Server.
 """
 
 import csv
@@ -19,7 +20,7 @@ import unicodedata
 
 import httpx2
 
-from . import __version__, db, points
+from . import __version__, brands, db, points
 
 SEED = os.environ.get("BLS_SEED", os.path.join(os.path.dirname(os.path.dirname(__file__)), "seed", "bls40.csv.gz"))
 OFF_URL = "https://world.openfoodfacts.org/api/v2/product/{code}.json"
@@ -267,6 +268,16 @@ def search(conn, q: str, limit: int = 40) -> list:
         d["uses"] = uses.get(fid, 0)
         out.append(d)
     return out
+
+
+def search_brands(conn, q: str) -> list:
+    """Markenprodukte, die noch nicht in der eigenen Datenbank stehen (die findet search). Ohne id:
+    Beim Auswählen übernimmt sie barcode() über den Code."""
+    hits = brands.search(_norm(q))
+    known = {r[0] for r in conn.execute(
+        f"SELECT code FROM foods WHERE source IN ('off', 'custom') AND hidden = 0 AND code IN ({','.join('?' * len(hits))})",
+        [h["code"] for h in hits])}
+    return [as_dict({**h, "source": "off"}) for h in hits if h["code"] not in known]
 
 
 def get(conn, food_id: int) -> dict | None:
@@ -546,7 +557,7 @@ def off_map(product: dict) -> dict | None:
 
 
 def barcode(conn, code: str) -> dict:
-    """Lokal suchen (eigene, dann Open-Food-Facts-Cache), sonst Open Food Facts fragen."""
+    """Lokal suchen (eigene, schon übernommene, dann der Marken-Auszug), sonst Open Food Facts fragen."""
     code = re.sub(r"\D", "", code)[:14]
     if len(code) < 6:
         return {"status": "invalid"}
@@ -556,6 +567,8 @@ def barcode(conn, code: str) -> dict:
             if row["hidden"]:
                 conn.execute("UPDATE foods SET hidden = 0, updated = ? WHERE id = ?", (db.iso(db.now_utc()), row["id"]))
             return {"status": "found", "food": as_dict(row)}
+    if product := brands.by_code(code):
+        return _save_off(conn, code, product)
     if not _off_allowed():
         return {"status": "busy", "retry": off_wait(), "limit": OFF_PER_MINUTE}
     ua = f"FitPath/{__version__}" + (f" ({OFF_CONTACT})" if OFF_CONTACT else "")
@@ -579,6 +592,10 @@ def barcode(conn, code: str) -> dict:
     mapped = off_map(product) if product else None
     if not mapped:
         return {"status": "unknown", "code": code, "name": (product or {}).get("product_name")}
+    return _save_off(conn, code, mapped)
+
+
+def _save_off(conn, code: str, mapped: dict) -> dict:
     now = db.iso(db.now_utc())
     # ON CONFLICT: derselbe Code kann parallel ankommen (Einkaufsmodus scannt nach 4 s erneut)
     conn.execute(
