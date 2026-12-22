@@ -7,7 +7,7 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
-- Markenprodukte in der Suche: Unter den eigenen und BLS-Treffern stehen passende Produkte aus Open Food Facts (deutscher Markt, Werte auf Plausibilität geprüft). FitPath lädt dafür einen Auszug (rund 20 MB, wöchentlich neu) auf den Server, die Suchbegriffe bleiben dort. Erst beim Antippen kommt ein Produkt in die eigene Datenbank.
+- Markenprodukte in der Suche: Unter den eigenen und BLS-Treffern stehen passende Produkte aus Open Food Facts (deutscher Markt, Werte auf Plausibilität geprüft). FitPath lädt dafür einen Auszug (17 MB, wöchentlich neu) auf den Server, die Suchbegriffe bleiben dort. Erst beim Antippen kommt ein Produkt in die eigene Datenbank.
 - Barcode: Produkte aus diesem Auszug erkennt FitPath ohne Abfrage bei Open Food Facts.
 - KI-Kosten: Unter Mehr → KI stehen die Kosten für heute, diesen Monat und gesamt, dazu die Zahl der Anfragen. Gezählt wird ab dieser Version, wenn der KI-Dienst die Kosten mitschickt (LiteLLM).
 

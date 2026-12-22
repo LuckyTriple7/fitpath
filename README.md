@@ -237,7 +237,7 @@ Der volle Export von Open Food Facts ist mehrere GB groß. Deshalb filtert ihn G
 - ohne unglaubwürdige Werte (kcal passen nicht zu den Nährwerten, z. B. kJ statt kcal)
 - deutsche Namen und oft gescannte Produkte zuerst, gleiche Produkte nur einmal
 
-FitPath sieht einmal am Tag nach, lädt eine neue Datei nach `data/marken.db` (gut 40 MB, kann jederzeit gelöscht werden und muss nicht ins Backup) und sucht nur dort. Suchbegriffe verlassen den Server nicht. In die eigene Datenbank kommt ein Produkt erst beim Antippen. Die Daten pflegen Freiwillige, einzelne Werte können falsch sein.
+FitPath sieht einmal am Tag nach, lädt eine neue Datei nach `data/marken.db` (rund 35 MB, kann jederzeit gelöscht werden und muss nicht ins Backup) und sucht nur dort. Suchbegriffe verlassen den Server nicht. In die eigene Datenbank kommt ein Produkt erst beim Antippen. Die Daten pflegen Freiwillige, einzelne Werte können falsch sein.
 
 ## KI und Datenschutz
 

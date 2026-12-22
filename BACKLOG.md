@@ -12,13 +12,11 @@ Doku: [README.md](README.md)
 ### Schritt 5 – Anbindungen
 - Home-Assistant-Sensoren (Punkte übrig, Trendgewicht, Streak) über Token-Endpunkt.
 - Zeile im Hermes-Morgenbericht („Trend 93,5 kg, gestern 38/43 P“).
-- Open-Food-Facts-Export (nur Deutschland, mit Nährwerten) wöchentlich einlesen, damit Markenprodukte auch per Suche auftauchen.
 - Wochenrückblick als Obsidian-Notiz.
 
 ### Aus dem Vergleich mit anderen Apps (20.11.2026)
 Verglichen mit WW, Yazio, MyFitnessPal, Lose It!, FDDB, Noom, MacroFactor. Grob nach Nutzen sortiert.
 - **Vorausplanen** (WW): bis 7 Tage voraus eintragen (heute sperrt „›“ die Zukunft). Geplante Einträge zählen sofort im Ring des Tages, gestrichelt mit „geplant“, am Tag freiwillig mit ✓ bestätigen, um Mitternacht automatisch. Abend-Check nennt offene geplante Einträge; Mittags-Erinnerung ignoriert sie; Wochenreserve, Serie, XP erst nach dem Tag; „Echter Bedarf“ nur Tage ohne offene geplante Einträge. Dazu „Passt noch“ an geplanten Tagen immer zeigen. „Was passt noch?“ ist erledigt (0.22.0).
-- **Markenprodukte in der Suche** (FDDB, Yazio): siehe Open-Food-Facts-Export unter Schritt 5. Bisher findet die Suche Markenprodukte nur, wenn sie schon einmal gescannt wurden.
 - **Wasser** (WW, Yazio, Lifesum): Gläser antippen, Tagesziel als Ring.
 - **Schlaf aus Health Connect** (Noom, WW): Life Dashboard kann `sleep` schicken; Zusammenhang wenig Schlaf ↔ Heißhunger in der Statistik.
 - **Restaurantketten** (Yazio, FDDB): McDonald's, Burger King, Subway, Vapiano … mit veröffentlichten Nährwerten als Ergänzung zu „Auswärts“; muss gepflegt werden.
@@ -27,6 +25,7 @@ Verglichen mit WW, Yazio, MyFitnessPal, Lose It!, FDDB, Noom, MacroFactor. Grob 
 - Bewusst nicht: Community/Social, große Rezeptdatenbank (Inhalte, Lizenzen), Mikronährstoffe.
 
 ### Ideen
+- Markenprodukte auch bei Zutaten im Gericht und bei den KI-Vorschlägen anbieten (statt geschätzter Nährwerte, z. B. Dino-Nuggets).
 - Wasser trinken zählen (siehe oben).
 - Receive/Writeback von Life Dashboard: Gewicht aus FitPath nach Health Connect zurückschreiben.
 - **Tagesrückblick ausbauen** (nach 0.27.0):
@@ -66,3 +65,4 @@ Commit-Angaben bis 18.11.2026 beziehen sich auf das frühere Sammel-Repo, aus de
 - **26.11.2026** Hinweis „über Schritte“ im Trainingsfenster (0.29.1); Übernehmen von beliebigem Tag und in andere Mahlzeit, Einträge verschieben und kopieren (0.30.0)
 - **26.11.2026** Intervallfasten 14:10, 16:8, 18:6: Karte auf Heute, Uhrzeit je Eintrag, Erinnerungen ans Fenster, Statistik
 - **22.12.2026** Essen vom Foto schätzen (Schalter, Standard aus) mit Teller-Durchmesser als Maßstab, kcal-Spanne und Korrektur aller Mengen
+- **22.12.2026** Markenprodukte in der Suche: wöchentlicher Auszug aus Open Food Facts (Deutschland, 221.007 Produkte, gebaut auf GitHub), Suche auf dem eigenen Server. Dazu KI-Kosten (heute, Monat, gesamt) und Update-Anzeige (0.36.0).
