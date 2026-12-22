@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.38.0] – 2026-12-22
+
 ### Hinzugefügt
 - Markenprodukte auch bei Gerichten: in der Zutatensuche, beim Rezept-Import und dort über 🔎.
 - Markenprodukte bei den KI-Vorschlägen (Text und Foto): Ein genanntes oder auf dem Bild erkennbares Markenprodukt steht zuerst. Kennt die Datenbank ein Lebensmittel nicht, kommen die Werte von einem echten Produkt. Erst wenn auch das fehlt, schätzt die KI die Nährwerte.
