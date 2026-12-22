@@ -52,7 +52,7 @@ async def headers(request: Request, call_next):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["X-Frame-Options"] = "DENY"
-    # Kamera nur für den Barcode-Scanner auf der eigenen Seite
+    # Kamera nur für Barcode-Scanner und Fotos auf der eigenen Seite
     resp.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"

@@ -242,7 +242,7 @@ Bei LiteLLM einen eigenen virtuellen Key mit kleinem Budget anlegen, der nur das
 So geht's:
 
 1. Unter Mehr → **✨ KI** „Essen vom Foto schätzen“ einschalten (Standard: aus).
-2. Beim Erfassen auf **🍽️ Essen fotografieren, KI schätzt** tippen und ein Foto machen oder auswählen.
+2. Beim Erfassen auf **🍽️ Essen fotografieren, KI schätzt** tippen. **📷 Fotografieren** öffnet die Kamera in der App, **📸 Auslösen** macht das Foto. Oder ein vorhandenes Bild auswählen.
 3. Die KI schlägt Lebensmittel und Gramm vor, die Nährwerte kommen aus der eigenen Datenbank (BLS und eigene Lebensmittel). Erfasst wird erst nach der Bestätigung.
 
 Ein Foto allein verrät die Größe nicht: Ein kleiner Teller aus der Nähe sieht aus wie ein großer von weiter weg. Dagegen hilft:

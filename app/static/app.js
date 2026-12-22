@@ -1959,7 +1959,8 @@ function openMealPhoto(meal) {
     <label class="f"><span>Durchmesser Teller oder Schüssel (cm, Rand bis Rand)</span>${decField('id="m-plate" maxlength="5" placeholder="z. B. 27, leer = unbekannt"', esc(plate))}</label>
     <label class="f"><span>Hinweis (optional)</span><input type="text" id="m-hint" maxlength="200" placeholder="z. B. 150 g Hähnchen, Soße mit Sahne"></label>
     <p class="note">Schräg von oben, der ganze Teller im Bild, Gabel oder Messer daneben.</p>
-    <div class="row nowrap"><button class="btn primary grow" id="m-cam">📷 Fotografieren</button><button class="btn grow" id="m-gal">Bild auswählen</button></div>
+    ${CAM_BOX}
+    <div class="row nowrap"><button class="btn primary grow" id="m-cam" data-label="📷 Fotografieren">📷 Fotografieren</button><button class="btn grow" id="m-gal">Bild auswählen</button></div>
     <input type="file" accept="image/*" capture="environment" id="m-cam-file" hidden>
     <input type="file" accept="image/*" id="m-gal-file" hidden>
     <img id="m-img" alt="Dein Foto" hidden style="display:block;max-width:100%;max-height:200px;margin:12px auto 0;border-radius:var(--r-md)">
@@ -1979,15 +1980,18 @@ function openMealPhoto(meal) {
       } catch (e) { toast(e.message); }
       buttons.forEach(b => (b.disabled = false)); again.textContent = "Neu schätzen";
     };
-    const load = async ev => {
-      const file = ev.target.files[0]; ev.target.value = "";
-      if (!file) return;
-      try { image = await photoDataUrl(file); } catch (_) { return toast("Bild nicht lesbar"); }
+    const use = url => {
+      image = url;
       $("#m-img", root).src = image; $("#m-img", root).hidden = false; again.hidden = false;
       go();
     };
-    $("#m-cam", root).onclick = () => $("#m-cam-file", root).click();
-    $("#m-gal", root).onclick = () => $("#m-gal-file", root).click();
+    const load = async ev => {
+      const file = ev.target.files[0]; ev.target.value = "";
+      if (!file) return;
+      try { use(await photoDataUrl(file)); } catch (_) { toast("Bild nicht lesbar"); }
+    };
+    const stopCam = bindCamera(root, $("#m-cam", root), $("#m-cam-file", root), use);
+    $("#m-gal", root).onclick = () => { stopCam(); $("#m-gal-file", root).click(); };
     $("#m-cam-file", root).onchange = load; $("#m-gal-file", root).onchange = load;
     again.onclick = go;
   }, true);
@@ -2053,22 +2057,65 @@ const NUTR_FIELDS = [["kcal", "Energie (kcal)"], ["protein", "Eiweiß (g)"], ["f
 /* Foto verkleinern (längste Seite 1600 px, JPEG): reicht für kleine Schrift, hält die Anfrage klein */
 const num2In = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2, useGrouping: false });   // KI-Werte wie auf der Packung (Salz 0,45)
 
-async function photoDataUrl(file, max = 1600) {
-  const bmp = await createImageBitmap(file);
-  const f = Math.min(1, max / Math.max(bmp.width, bmp.height));
+function shrink(src, w, h, max = 1600) {
+  const f = Math.min(1, max / Math.max(w, h));
   const cv = document.createElement("canvas");
-  cv.width = Math.round(bmp.width * f); cv.height = Math.round(bmp.height * f);
-  cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
-  bmp.close && bmp.close();
+  cv.width = Math.round(w * f); cv.height = Math.round(h * f);
+  cv.getContext("2d").drawImage(src, 0, 0, cv.width, cv.height);
   return cv.toDataURL("image/jpeg", 0.85);
+}
+async function photoDataUrl(file) {
+  const bmp = await createImageBitmap(file);
+  const url = shrink(bmp, bmp.width, bmp.height);
+  bmp.close && bmp.close();
+  return url;
+}
+
+/* Fotografieren in der Seite statt in der Kamera-App: Beim App-Wechsel beendet Android den Browser oft
+   („zu wenig Arbeitsspeicher“), dann ist das Foto weg. Erster Tipp startet die Kamera, zweiter löst aus.
+   Ohne Live-Kamera (kein Zugriff, alter Browser) öffnet der Knopf fileIn mit der Kamera-App. Liefert stop(). */
+const CAM_BOX = `<div class="scan photo" id="cam-box" hidden><video id="cam" playsinline muted></video></div>`;
+function bindCamera(root, btn, fileIn, onShot) {
+  const box = $("#cam-box", root), v = $("#cam", root);
+  let live = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), stream = null, label = "";
+  const stop = () => {
+    if (!stream) return;
+    stream.getTracks().forEach(t => t.stop()); stream = null; v.srcObject = null;
+    box.hidden = true; btn.textContent = label;
+  };
+  btn.onclick = async () => {
+    if (stream) {
+      if (!v.videoWidth) return;                           // noch kein Bild
+      const url = shrink(v, v.videoWidth, v.videoHeight);
+      stop(); vibrate(30); return onShot(url);
+    }
+    if (!live) return fileIn.click();
+    btn.disabled = true;
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: false,
+        video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1440 } } });
+      if (!root.contains(btn) || $("#sheet").hidden) { s.getTracks().forEach(t => t.stop()); return; }
+      stream = s; label = btn.dataset.label;
+      box.hidden = false; v.srcObject = s; await v.play();
+      btn.textContent = "📸 Auslösen"; box.scrollIntoView({ block: "center" });
+    } catch (err) {
+      stop(); live = false;
+      toast(`${err && err.name === "NotAllowedError" ? "Kamera nicht erlaubt" : "Kamera startet hier nicht"} – nochmal tippen für die Kamera-App`, 4000);
+    } finally { btn.disabled = false; }
+  };
+  sheetCleanup = stop;
+  return stop;
 }
 
 function openCustom(food, meal, hint = "", done = null) {
   const editing = food && food.id && (food.source === "custom" || food.source === "off");
   openSheet(`<h2>${editing ? "Lebensmittel bearbeiten" : "Eigenes Lebensmittel"}</h2>
     ${hint ? `<p class="note">${esc(hint)}</p>` : ""}
-    ${S.ai ? `<button class="btn block" id="c-photo">📷 Packung fotografieren – KI liest die Nährwerte</button>
+    ${S.ai ? `${CAM_BOX}
+      <button class="btn block" id="c-photo" data-label="📷 Packung fotografieren – KI liest die Nährwerte">📷 Packung fotografieren – KI liest die Nährwerte</button>
+      <button class="linkbtn" id="c-gal">Bild auswählen</button>
       <input type="file" accept="image/*" capture="environment" id="c-file" hidden>
+      <input type="file" accept="image/*" id="c-gal-file" hidden>
       <div id="c-ai"></div>` : ""}
     <label class="f"><span>Name</span><input type="text" id="c-name" value="${esc(food.name || "")}" maxlength="120"></label>
     <div class="grid2"><label class="f"><span>Marke (optional)</span><input type="text" id="c-brand" value="${esc(food.brand || "")}"></label>
@@ -2079,14 +2126,11 @@ function openCustom(food, meal, hint = "", done = null) {
     ${editing && food.source === "off" ? `<p class="note">Hinweis: Änderungen an Open-Food-Facts-Produkten speichert FitPath als eigenes Lebensmittel mit gleichem Barcode.</p>` : ""}
     <div class="row nowrap mt">${editing && food.source === "custom" ? `<button class="btn danger" id="c-del">Löschen</button>` : ""}<button class="btn primary grow" id="c-save">Speichern</button></div>`, root => {
     const fileIn = $("#c-file", root);
-    fileIn && ($("#c-photo", root).onclick = () => fileIn.click());
-    fileIn && (fileIn.onchange = async () => {
-      const file = fileIn.files[0]; fileIn.value = "";
-      if (!file) return;
+    const readLabel = async image => {
       const btn = $("#c-photo", root), box = $("#c-ai", root);
       btn.disabled = true; btn.textContent = "⏳ KI liest die Packung …";
       try {
-        const r = await api("/api/ai/label", { method: "POST", body: { images: [await photoDataUrl(file)] } });
+        const r = await api("/api/ai/label", { method: "POST", body: { images: [image] } });
         const filled = [];
         for (const [k, l] of NUTR_FIELDS) {
           if (r[k] == null) continue;
@@ -2101,8 +2145,19 @@ function openCustom(food, meal, hint = "", done = null) {
           ${r.warnings.map(w => `<p class="note" style="color:var(--warn)">⚠️ ${esc(w)}</p>`).join("")}
           ${missName ? `<p class="note">Name nicht lesbar – eintippen oder die Vorderseite fotografieren.</p>` : ""}</div>`;
       } catch (err) { toast(err.message); }
-      btn.disabled = false; btn.textContent = "📷 Weiteres Foto (z. B. Vorderseite für den Namen)";
-    });
+      btn.disabled = false; btn.textContent = btn.dataset.label = "📷 Weiteres Foto (z. B. Vorderseite für den Namen)";
+    };
+    if (fileIn) {
+      const galIn = $("#c-gal-file", root), stopCam = bindCamera(root, $("#c-photo", root), fileIn, readLabel);
+      $("#c-gal", root).onclick = () => { stopCam(); galIn.click(); };
+      fileIn.onchange = galIn.onchange = async ev => {
+        const file = ev.target.files[0]; ev.target.value = "";
+        if (!file) return;
+        let image;
+        try { image = await photoDataUrl(file); } catch (_) { return toast("Bild nicht lesbar"); }
+        readLabel(image);
+      };
+    }
     $("#c-save", root).onclick = async () => {
       const body = { name: $("#c-name", root).value, brand: $("#c-brand", root).value, code: $("#c-code", root).value, serving_g: parseNum($("#c-serv", root).value) };
       $$("[data-n]", root).forEach(i => { body[i.dataset.n] = i.value === "" ? null : parseNum(i.value); });
