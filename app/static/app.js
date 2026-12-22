@@ -2007,7 +2007,7 @@ function showProposals(root, d, meal) {
       <input type="checkbox" data-on="${i}" ${it.candidates.length ? "checked" : "disabled"} style="width:22px;height:22px;accent-color:var(--accent);flex:none">
       <div class="bd"><b>${esc(it.label)}</b>
         ${it.candidates.length ? `<select data-c="${i}" style="margin-top:6px">${it.candidates.map((c, k) =>
-          `<option value="${k}">${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""} · ${c.zero ? "0 P" : isPoints() ? c.points_100 + " P" : Math.round(c.kcal) + " kcal"}/100 g</option>`).join("")}</select>${it.candidates[0].id ? "" : `<div class="meta" style="white-space:normal">Nicht in der Datenbank, Nährwerte geschätzt. Wird als eigenes Lebensmittel gespeichert.</div>`}`
+          `<option value="${k}">${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""} · ${c.zero ? "0 P" : isPoints() ? c.points_100 + " P" : Math.round(c.kcal) + " kcal"}/100 g</option>`).join("")}</select>${it.candidates[0].id ? "" : `<div class="meta" style="white-space:normal">Nährwerte von der KI geschätzt</div>`}`
           : `<div class="meta">Nichts Passendes gefunden („${esc(it.search)}“) – bitte über die Suche erfassen.</div>`}</div>
       ${it.candidates.length ? `${decField(`data-gr="${i}" style="width:84px;flex:none;text-align:right"`, numIn.format(it.grams))}<span class="muted">g</span>
         <span class="val" data-pv="${i}"></span>` : ""}</li>`).join("")}</ul>
