@@ -1,5 +1,6 @@
 """Gerichte aus Zutaten, „Wie gestern“ und Erfassen per Text (KI-Antwort simuliert)."""
 
+import json
 from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
@@ -186,6 +187,46 @@ def test_ai_label_photo(monkeypatch):
     monkeypatch.setattr(ai, "_complete", broken)
     assert c.post("/api/ai/label", headers=H, json={"images": [img]}).status_code == 502
     c.__exit__(None, None, None)
+
+
+def test_ai_meal_photo(monkeypatch):
+    c = client()
+    img = "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+    post = lambda **kw: c.post("/api/ai/meal", headers=H, json={"images": [img], **kw})
+    answer = {"scale": "teller", "basis": "Teller 27 cm, Reis bedeckt ein Drittel",
+              "items": [{"label": "Reis", "search": "Reis gekocht", "grams": 180}]}
+    seen = {}
+
+    async def fake(system, user, max_tokens=700):
+        seen["user"] = user
+        return json.dumps(answer)
+    monkeypatch.setattr(ai, "_complete", fake)
+    monkeypatch.setattr(ai, "AI_KEY", "")
+    assert post().status_code == 503
+    monkeypatch.setattr(ai, "AI_KEY", "test")
+    assert c.get("/api/state").json()["settings"]["ai_photo"] is False
+    assert post().status_code == 403 and not seen                # Standard aus: nichts geht raus
+    try:
+        c.put("/api/settings", headers=H, json={"ai_photo": True})
+        r = post(plate_cm=27, hint="mit Butter")
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert "27 cm" in seen["user"][0]["text"] and "mit Butter" in seen["user"][0]["text"]
+        assert seen["user"][1] == {"type": "image_url", "image_url": {"url": img}} and len(seen["user"]) == 2
+        assert d["items"][0]["grams"] == 180 and d["items"][0]["candidates"] and d["scale"] == "teller"
+        # Suchbegriff ohne Treffer: weiter mit der Bezeichnung
+        answer["items"].append({"label": "Brokkoli", "search": "Brokkoli gekocht", "grams": 100})
+        assert post().json()["items"][1]["candidates"][0]["name"].startswith("Broccoli")
+        # ohne Durchmesser ist „teller“ kein Maßstab, die Spanne wird breiter
+        d2 = post().json()
+        assert d2["scale"] == "keiner" and d2["spread"] > d["spread"]
+        answer["scale"] = "unsinn"
+        assert post(plate_cm=27).json()["scale"] == "keiner"
+        for bad in ({"plate_cm": 500}, {"plate_cm": "x"}, {"images": []}, {"images": 5}, {"images": ["https://example.com/a.jpg"]}):
+            assert post(**bad).status_code == 400, bad
+    finally:
+        c.put("/api/settings", headers=H, json={"ai_photo": False})
+        c.__exit__(None, None, None)
 
 
 def test_clean_label_plausibility():

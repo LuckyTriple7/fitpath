@@ -1,4 +1,4 @@
-"""KI über einen OpenAI-kompatiblen Endpunkt: Erfassen per Text, Rezept-Zutaten, Nährwerte vom Foto.
+"""KI über einen OpenAI-kompatiblen Endpunkt: Erfassen per Text oder Essensfoto, Rezept-Zutaten, Nährwerte vom Foto.
 
 Ablauf: Die KI zerlegt eine freie Beschreibung („2 Brötchen mit Käse und Kaffee mit Milch“)
 in Lebensmittel mit geschätzter Menge und einem Suchbegriff in der Sprache einer deutschen
@@ -9,7 +9,12 @@ Nährwerte vom Foto: Die KI liest die Nährwerttabelle einer Packung ab (je 100 
 das Formular „Eigenes Lebensmittel“ vor. Gespeichert wird erst, wenn der Nutzer prüft.
 Das Modell muss Bilder verstehen (z. B. Claude Haiku/Sonnet, GPT-4o-mini).
 
-Datenschutz: An die KI geht nur der eingegebene Text bzw. das Foto, sonst nichts aus der App.
+Essen vom Foto (Schalter „ai_photo“, Standard aus): wie beim Text, nur schätzt die KI Lebensmittel und
+Mengen vom Bild. Wie groß etwas ist, verrät ein Foto allein nicht: Den Maßstab liefert der Durchmesser
+des Tellers (vom Nutzer) oder Besteck im Bild. Je schlechter der Maßstab, desto breiter die Spanne.
+
+Datenschutz: An die KI geht nur der eingegebene Text bzw. das Foto (beim Essen dazu Teller-Durchmesser
+und Hinweis), sonst nichts aus der App.
 Fotos werden nicht gespeichert.
 """
 
@@ -48,20 +53,24 @@ except (ValueError, AttributeError):
     print("AI_HEADERS ist kein JSON-Objekt, ignoriert", flush=True)
 
 
+SEARCH_RULE = """- search: Suchbegriff wie in einer deutschen Nährwerttabelle (Bundeslebensmittelschlüssel):
+  Grundform, Einzahl, ohne Mengenangabe, Zubereitung dazu, wenn klar.
+  Beispiele: "Weizenbrötchen", "Roggenmischbrot", "Gouda", "Butter", "Vollmilch", "Milch fettarm",
+  "Kaffee (Getränk)", "Hühnerei gekocht", "Spiegelei", "Teigwaren eifrei gekocht", "Reis gekocht",
+  "Kartoffel gekocht", "Hähnchen Brustfilet gebraten", "Apfel roh", "Banane roh", "Joghurt mild",
+  "Pils", "Colagetränk", "Pizza Margherita", "Bratwurst", "Pommes frites",
+  "Broccoli gekocht", "Erbse grün gekocht", "Tomatensauce", "Bechamelsauce", "Bratensoße dunkel",
+  "Joghurt-Dressing", "Essigmarinade für Salat".
+  Bei Markenprodukten die Produktart (z. B. "Nuss-Nougat-Creme" statt Markenname).
+"""
+
 PARSE_SYSTEM = """Du zerlegst eine Beschreibung von Essen und Trinken in einzelne Lebensmittel.
 Antworte ausschließlich mit JSON, ohne Text davor oder danach:
 {"meal": "fruehstueck" | "mittag" | "abend" | "snack" | null,
  "items": [{"label": "...", "search": "...", "grams": 123}]}
 
 - label: der Teil der Beschreibung mit Menge, z. B. "2 Brötchen", "Schuss Milch".
-- search: Suchbegriff wie in einer deutschen Nährwerttabelle (Bundeslebensmittelschlüssel):
-  Grundform, Einzahl, ohne Mengenangabe, Zubereitung dazu, wenn klar.
-  Beispiele: "Weizenbrötchen", "Roggenmischbrot", "Gouda", "Butter", "Vollmilch", "Milch fettarm",
-  "Kaffee (Getränk)", "Hühnerei gekocht", "Spiegelei", "Teigwaren eifrei gekocht", "Reis gekocht",
-  "Kartoffel gekocht", "Hähnchen Brustfilet gebraten", "Apfel roh", "Banane roh", "Joghurt mild",
-  "Pils", "Colagetränk", "Pizza Margherita", "Bratwurst", "Pommes frites".
-  Bei Markenprodukten die Produktart (z. B. "Nuss-Nougat-Creme" statt Markenname).
-- grams: geschätzte gegessene Menge in Gramm (Getränke: ml ≈ g). Übliche Mengen:
+""" + SEARCH_RULE + """- grams: geschätzte gegessene Menge in Gramm (Getränke: ml ≈ g). Übliche Mengen:
   Brötchen 60, Scheibe Brot 50, Scheibe Toast 25, Scheibe Käse 25, Scheibe Wurst 15, Ei 55,
   Butter fürs Brot 10, Marmelade/Honig 20, Tasse Kaffee 150, Schuss Milch 15, Glas 200,
   Flasche Bier 500, Teller Nudeln gekocht 250, Portion Reis gekocht 200, Kartoffel 80,
@@ -189,6 +198,47 @@ async def read_label(images: list) -> dict:
     return clean_label(extract_json(await _complete(LABEL_SYSTEM, content, max_tokens=600)))
 
 
+PHOTO_SYSTEM = """Du schätzt anhand eines Fotos, welche Lebensmittel in welcher Menge auf dem Teller, in der Schüssel oder im Glas sind.
+Antworte ausschließlich mit JSON, ohne Text davor oder danach:
+{"scale": "teller" | "objekt" | "keiner", "basis": "...",
+ "items": [{"label": "...", "search": "...", "grams": 123}]}
+
+Wie groß etwas im Bild wirkt, hängt vom Abstand der Kamera ab. Bestimme deshalb zuerst den Maßstab:
+- scale "teller": Der Durchmesser ist angegeben und das Geschirr ist im Bild erkennbar. Rechne alle Größen darauf um.
+- scale "objekt": Kein Durchmesser, aber etwas mit bekannter Größe ist im Bild: Gabel oder Messer etwa 20 cm,
+  Esslöffel 19 cm, Teelöffel 14 cm, Bankkarte 8,6 cm, Getränkedose 12 cm hoch.
+- scale "keiner": nichts davon. Dann übliche Portionsgrößen annehmen.
+- basis: ein kurzer deutscher Satz, woran du die Größe festmachst, z. B. "Teller 27 cm, Reis bedeckt ein Drittel, etwa 2 cm hoch".
+
+Dann je Lebensmittel Fläche und Höhe schätzen, daraus Volumen und mit der üblichen Dichte das Gewicht.
+- label: kurz auf Deutsch, was zu sehen ist, z. B. "Reis", "Hähnchenbrust mit Panade".
+""" + SEARCH_RULE + """- grams: geschätzte essbare Menge in Gramm (Getränke: ml ≈ g), ohne Knochen, Schale und Geschirr.
+- Zusammengesetzte Gerichte in Hauptzutaten zerlegen, wenn es kein übliches Fertiggericht ist.
+- Soße, Dressing, Käse und Fett als eigene Einträge, auch wenn sie nur am Glanz zu erkennen sind.
+  Bratfett nicht doppelt zählen, wenn search schon "gebraten" oder "frittiert" enthält.
+- Angaben des Nutzers (Gewicht, Zutaten, "nur die Hälfte gegessen") gehen vor dem, was das Bild zeigt.
+- Wasser, ungesüßter Tee und Gewürze weglassen. Ist kein Essen zu sehen: "items": []."""
+
+# shortcut: Faustwerte für die Spanne der Menge, mit gewogenen Tellern nachstellen, sobald es welche gibt
+PHOTO_SPREAD = {"teller": 0.25, "objekt": 0.35, "keiner": 0.5}
+
+
+async def read_meal(conn_factory, image: str, plate_cm: float | None, hint: str) -> dict:
+    text = f"Durchmesser des Tellers bzw. der Schüssel: {f'{plate_cm:g} cm' if plate_cm else 'nicht angegeben'}."
+    if hint:
+        text += f"\nAngaben des Nutzers: {hint}"
+    parsed = extract_json(await _complete(PHOTO_SYSTEM, [
+        {"type": "text", "text": text}, {"type": "image_url", "image_url": {"url": image}}], max_tokens=1200))
+    scale = str(parsed.get("scale"))
+    if scale not in PHOTO_SPREAD:
+        scale = "keiner"
+    if scale == "teller" and not plate_cm:       # Teller gesehen, aber die Größe ist nur geraten
+        scale = "keiner"
+    with conn_factory() as conn:
+        return {**match_items(conn, parsed), "spread": PHOTO_SPREAD[scale], "scale": scale,
+                "basis": str(parsed.get("basis") or "").strip()[:200]}
+
+
 def extract_json(text: str) -> dict:
     """Erstes JSON-Objekt aus der Antwort (auch wenn es in ```json … ``` steht)."""
     m = re.search(r"\{.*\}", text, re.S)
@@ -208,8 +258,10 @@ def match_items(conn, parsed: dict) -> dict:
             grams = max(1.0, min(float(it.get("grams") or 100), 3000.0))
         except (TypeError, ValueError):
             grams = 100.0
-        hits = foods.search(conn, search, 5) if search else []
-        out.append({"label": str(it.get("label") or search)[:80], "search": search, "grams": round(grams),
+        label = str(it.get("label") or search)[:80]
+        # „Brokkoli gekocht“ findet nichts (BLS: Broccoli), „Brokkoli“ schon
+        hits = (foods.search(conn, search, 5) or foods.search(conn, label, 5)) if search else []
+        out.append({"label": label, "search": search, "grams": round(grams),
                     "candidates": hits})
     meal = parsed.get("meal") if parsed.get("meal") in diary.MEALS else None
     return {"meal": meal, "items": out}

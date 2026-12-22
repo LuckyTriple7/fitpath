@@ -189,6 +189,10 @@ KI-Fehler werden inklusive Antworttext geloggt; der Service Worker cached `/` un
 
 Nicht im ursprünglichen Umfang. Befunde: Größenprüfung nur über `Content-Length`, Nicht-Objekt-JSON → 500 (beides behoben, Limit 8 MB über `_json()`). Kein Limit für KI-Aufrufe in der App: **akzeptiert**, nur mit gültiger Session ausnutzbar, Kosten und Rate begrenzt der virtuelle LiteLLM-Key (Budget, Rate-Limit). Die Fotos gehen an den KI-Anbieter hinter LiteLLM und werden in FitPath nicht gespeichert.
 
+### Nachtrag 22.12.2026: Foto-Endpunkt `/api/ai/meal`
+
+Kein neues Audit, nur Beschreibung: gleiche Bildprüfung und gleiches Limit wie `/api/ai/label`. Der Schalter `ai_photo` (Standard aus) wird auf dem Server geprüft. An die KI gehen Foto, Teller-Durchmesser und Hinweistext.
+
 ---
 
 ## Grenzen der Prüfung

@@ -243,6 +243,7 @@ VALIDATORS = {
     "tdee_adjust": lambda v: max(-500, min(500, int(round(float(v) / 50)) * 50)),
     "display": lambda v: "kcal" if v == "kcal" else "points",
     "carb_unit": lambda v: v if v in ("be", "ke") else "",
+    "ai_photo": bool,
     "steps_baseline": _range(0, 20000, int),
     "steps_goal": _range(1000, 40000, int),
     "push_enabled": bool,
@@ -513,15 +514,45 @@ async def ai_parse(request: Request, device=Depends(auth.require)):
 LABEL_IMAGE = re.compile(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")
 
 
+def _images(data: dict, n: int) -> list:
+    images = data.get("images")
+    images = [str(i) for i in images[:n]] if isinstance(images, list) else []
+    if not images or not all(len(i) <= 3_500_000 and LABEL_IMAGE.match(i) for i in images):
+        raise HTTPException(400, "Foto fehlt oder ungültig")
+    return images
+
+
+@app.post("/api/ai/meal")
+async def ai_meal(request: Request, device=Depends(auth.require)):
+    """Foto vom Essen → Vorschläge mit geschätzter Menge. Erfasst wird erst nach Bestätigung, das Foto nicht gespeichert."""
+    if not ai.available():
+        raise HTTPException(503, "KI nicht eingerichtet")
+    with db.connect() as conn:
+        if not db.get_settings(conn).get("ai_photo"):
+            raise HTTPException(403, "Essen vom Foto ist aus (Mehr → KI)")
+    data = await _json(request, MAX_LABEL_BYTES)
+    image = _images(data, 1)[0]
+    try:
+        plate = _range(5, 60)(data["plate_cm"]) if data.get("plate_cm") else None
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Durchmesser zwischen 5 und 60 cm angeben")
+    try:
+        return await ai.read_meal(db.connect, image, plate, _clean_text(data.get("hint"), 200))
+    except (ValueError, KeyError) as exc:
+        print(f"KI-Antwort (Essen) nicht lesbar: {exc}", flush=True)
+        raise HTTPException(502, "KI konnte das Foto nicht auswerten – bitte noch einmal versuchen")
+    except Exception as exc:
+        print(f"KI-Fehler (Essen): {exc}", flush=True)
+        raise HTTPException(502, "KI nicht erreichbar oder versteht keine Bilder")
+
+
 @app.post("/api/ai/label")
 async def ai_label(request: Request, device=Depends(auth.require)):
     """Foto(s) einer Packung → Nährwerte je 100 g zum Vorausfüllen. Fotos werden nicht gespeichert."""
     if not ai.available():
         raise HTTPException(503, "KI nicht eingerichtet")
     data = await _json(request, MAX_LABEL_BYTES)
-    images = [str(i) for i in list(data.get("images") or [])[:2]]
-    if not images or not all(len(i) <= 3_500_000 and LABEL_IMAGE.match(i) for i in images):
-        raise HTTPException(400, "Foto fehlt oder ungültig")
+    images = _images(data, 2)
     try:
         return await ai.read_label(images)
     except (ValueError, KeyError) as exc:

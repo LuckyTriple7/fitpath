@@ -6,7 +6,7 @@ Doku: [README.md](README.md)
 
 ### Schritt 4 – KI
 - Coach mit Allowlist (Budget, Trend, Schritte, Top-Snack-Zeiten; nie Notizen).
-- Foto → Schätzung (nur mit Schalter, Standard aus).
+- Essen vom Foto: Spanne (`PHOTO_SPREAD` in `app/ai.py`) mit gewogenen Tellern nachstellen.
 - Wochenrückblick mit KI-Kommentar (der Rückblick selbst ist seit 0.29.0 da).
 
 ### Schritt 5 – Anbindungen
@@ -65,3 +65,4 @@ Commit-Angaben bis 18.11.2026 beziehen sich auf das frühere Sammel-Repo, aus de
 - **26.11.2026** Wochenrückblick: Karte auf Heute (Mo–Mi), Rückblick mit Bilanz, Trend, bestem Tag, Vorwoche, Ø-Makros mit Richtwerten, Bewegung; frühere Wochen blätterbar (0.29.0)
 - **26.11.2026** Hinweis „über Schritte“ im Trainingsfenster (0.29.1); Übernehmen von beliebigem Tag und in andere Mahlzeit, Einträge verschieben und kopieren (0.30.0)
 - **26.11.2026** Intervallfasten 14:10, 16:8, 18:6: Karte auf Heute, Uhrzeit je Eintrag, Erinnerungen ans Fenster, Statistik
+- **22.12.2026** Essen vom Foto schätzen (Schalter, Standard aus) mit Teller-Durchmesser als Maßstab, kcal-Spanne und Korrektur aller Mengen

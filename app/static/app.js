@@ -1495,6 +1495,7 @@ function openAdd(meal, query = "") {
       <div class="row nowrap" style="margin-top:8px"><input type="search" id="q" class="grow" placeholder="Lebensmittel suchen …" autocomplete="off" enterkeyhint="search">
         ${S.ai ? `<button class="btn icon" id="ai-text" aria-label="Per Text erfassen">✨</button>` : ""}
         <button class="btn icon" id="scan" aria-label="Barcode scannen">📷</button></div>
+      ${S.ai && S.settings.ai_photo ? `<button class="btn small block" id="ai-photo" style="margin-top:8px">🍽️ Essen fotografieren, KI schätzt</button>` : ""}
     </div>
     <div id="add-tabs"></div>
     <div id="results"></div>
@@ -1554,6 +1555,7 @@ function openAdd(meal, query = "") {
     };
     $("#scan", root).onclick = () => openScan(curMeal());
     $("#ai-text", root) && ($("#ai-text", root).onclick = () => openTextEntry(curMeal(), q.value.trim()));
+    $("#ai-photo", root) && ($("#ai-photo", root).onclick = () => openMealPhoto(curMeal()));
     $("#recipe", root).onclick = () => openRecipe(null, curMeal());
     $("#custom", root).onclick = () => openCustom({ name: q.value.trim() }, curMeal());
     if (query) { q.value = query; runSearch(); } else showLists();
@@ -1943,10 +1945,60 @@ function openTextEntry(meal, preset = "") {
   }, true);
 }
 
+/* ---------- Essen vom Foto (KI) ---------- */
+
+/* Ein Foto verrät die Größe nicht (kleiner Teller nah = großer Teller weit weg). Maßstab ist der
+   Durchmesser des Tellers, einmal gemessen und auf dem Gerät gemerkt, sonst Besteck im Bild. */
+const SCALE_TEXT = { teller: "Maßstab: dein Teller.", objekt: "Maßstab: ein Gegenstand im Bild. Mit Teller-Durchmesser wird es genauer.",
+  keiner: "Kein Maßstab erkannt, die Mengen sind geraten. Genauer wird es mit Teller-Durchmesser und dem ganzen Teller im Bild." };
+
+function openMealPhoto(meal) {
+  let plate = "", image = null;
+  try { plate = localStorage.getItem("fp_plate_cm") || ""; } catch (_) { /* privates Fenster */ }
+  openSheet(`<h2>🍽️ Essen vom Foto schätzen</h2>
+    <label class="f"><span>Durchmesser Teller oder Schüssel (cm, Rand bis Rand)</span>${decField('id="m-plate" maxlength="5" placeholder="z. B. 27, leer = unbekannt"', esc(plate))}</label>
+    <label class="f"><span>Hinweis (optional)</span><input type="text" id="m-hint" maxlength="200" placeholder="z. B. 150 g Hähnchen, Soße mit Sahne"></label>
+    <p class="note">Schräg von oben, der ganze Teller im Bild, Gabel oder Messer daneben.</p>
+    <div class="row nowrap"><button class="btn primary grow" id="m-cam">📷 Fotografieren</button><button class="btn grow" id="m-gal">Bild auswählen</button></div>
+    <input type="file" accept="image/*" capture="environment" id="m-cam-file" hidden>
+    <input type="file" accept="image/*" id="m-gal-file" hidden>
+    <img id="m-img" alt="Dein Foto" hidden style="display:block;max-width:100%;max-height:200px;margin:12px auto 0;border-radius:var(--r-md)">
+    <button class="btn block mt" id="m-again" hidden>Neu schätzen</button>
+    <p class="note">An die KI gehen nur Foto (ohne Standortdaten), Durchmesser und Hinweis. Bitte keine Personen aufs Bild. FitPath speichert das Foto nicht, erfasst wird erst nach deiner Bestätigung.</p>
+    <div id="t-out"></div>`, root => {
+    const buttons = ["#m-cam", "#m-gal", "#m-again"].map(s => $(s, root)), again = buttons[2];
+    const go = async () => {
+      const raw = $("#m-plate", root).value.trim(), cm = parseNum(raw);
+      if (raw && !(cm >= 5 && cm <= 60)) return toast("Durchmesser zwischen 5 und 60 cm angeben");
+      try { localStorage.setItem("fp_plate_cm", raw); } catch (_) { /* privates Fenster */ }
+      buttons.forEach(b => (b.disabled = true)); again.textContent = "⏳ KI schätzt …";
+      $("#t-out", root).innerHTML = "";
+      try {
+        const d = await api("/api/ai/meal", { method: "POST", body: { images: [image], plate_cm: cm, hint: $("#m-hint", root).value.trim() } });
+        if (root.contains(again)) showProposals(root, d, meal);      // Blatt inzwischen anders belegt: nichts tun
+      } catch (e) { toast(e.message); }
+      buttons.forEach(b => (b.disabled = false)); again.textContent = "Neu schätzen";
+    };
+    const load = async ev => {
+      const file = ev.target.files[0]; ev.target.value = "";
+      if (!file) return;
+      try { image = await photoDataUrl(file); } catch (_) { return toast("Bild nicht lesbar"); }
+      $("#m-img", root).src = image; $("#m-img", root).hidden = false; again.hidden = false;
+      go();
+    };
+    $("#m-cam", root).onclick = () => $("#m-cam-file", root).click();
+    $("#m-gal", root).onclick = () => $("#m-gal-file", root).click();
+    $("#m-cam-file", root).onchange = load; $("#m-gal-file", root).onchange = load;
+    again.onclick = go;
+  }, true);
+}
+
+/* Vorschläge der KI bestätigen. Vom Foto (d.spread): mit Spanne und Korrektur für alle Mengen auf einmal */
 function showProposals(root, d, meal) {
   const out = $("#t-out", root);
-  if (!d.items.length) { out.innerHTML = `<div class="empty">Nichts erkannt – anders formulieren.</div>`; return; }
-  out.innerHTML = `${chipGroup("t-meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal, false, "scroll mt")}
+  if (!d.items.length) { out.innerHTML = `<div class="empty">Nichts erkannt – ${d.spread ? "neues Foto machen" : "anders formulieren"}.</div>`; return; }
+  out.innerHTML = `${d.spread ? `<p class="note mt">${SCALE_TEXT[d.scale]}${d.basis ? ` KI: „${esc(d.basis)}“` : ""}</p>` : ""}
+    ${chipGroup("t-meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal, false, "scroll mt")}
     <ul class="list">${d.items.map((it, i) => `<li style="flex-wrap:wrap">
       <input type="checkbox" data-on="${i}" ${it.candidates.length ? "checked" : "disabled"} style="width:22px;height:22px;accent-color:var(--accent);flex:none">
       <div class="bd"><b>${esc(it.label)}</b>
@@ -1955,22 +2007,32 @@ function showProposals(root, d, meal) {
           : `<div class="meta">Nichts Passendes gefunden („${esc(it.search)}“) – bitte über die Suche erfassen.</div>`}</div>
       ${it.candidates.length ? `${decField(`data-gr="${i}" style="width:84px;flex:none;text-align:right"`, numIn.format(it.grams))}<span class="muted">g</span>
         <span class="val" data-pv="${i}"></span>` : ""}</li>`).join("")}</ul>
-    <div class="card" style="text-align:center"><small class="muted">Zusammen</small><div style="font-size:1.6rem;font-weight:600" id="t-sum"></div></div>
+    <div class="card" style="text-align:center"><small class="muted">Zusammen</small><div style="font-size:1.6rem;font-weight:600" id="t-sum"></div>
+      ${d.spread ? `<small class="muted" id="t-range"></small>
+      <div class="row nowrap mt"><button class="btn small grow" data-scale="0.9">Alles kleiner</button><button class="btn small grow" data-scale="1.1">Alles größer</button></div>` : ""}</div>
     <button class="btn primary block" id="t-save">Erfassen</button>`;
   bindChips(out);
   const pick = i => d.items[i].candidates[+($(`[data-c="${i}"]`, out) || { value: 0 }).value];
   const grams = i => parseNum($(`[data-gr="${i}"]`, out).value) || 0;
   const refresh = () => {
-    let sp = 0, sk = 0;
+    let sp = 0, sk = 0, unsure = 0;
     d.items.forEach((it, i) => {
       if (!it.candidates.length) return;
       const f = pick(i), g = grams(i), p = pointsFor(f, g), k = scaleFood(f, g).kcal;
       $(`[data-pv="${i}"]`, out).textContent = fmtVal(p, k);
-      if ($(`[data-on="${i}"]`, out).checked) { sp += p; sk += k; }
+      if ($(`[data-on="${i}"]`, out).checked) { sp += p; sk += k; if (!it.fixed) unsure += k * (d.spread || 0); }
     });
     $("#t-sum", out).textContent = isPoints() ? `${sp} P · ${Math.round(sk)} kcal` : `${Math.round(sk)} kcal`;
+    const missing = d.items.filter(it => !it.candidates.length).length;
+    if (d.spread) $("#t-range", out).textContent = (unsure ? `grob geschätzt, eher ${num.format(Math.round((sk - unsure) / 10) * 10)} bis ${num.format(Math.round((sk + unsure) / 10) * 10)} kcal` : "")
+      + (missing ? ` (${missing} nicht gefunden, fehlt in der Summe)` : "");
   };
-  out.oninput = refresh; out.onchange = refresh; refresh();
+  $$("[data-scale]", out).forEach(b => (b.onclick = () => {
+    d.items.forEach((it, i) => { if (it.candidates.length && !it.fixed) $(`[data-gr="${i}"]`, out).value = numIn.format(Math.max(1, grams(i) * b.dataset.scale)); });
+    refresh();
+  }));
+  // selbst eingetippte Menge gilt als gewogen: keine Spanne, „kleiner/größer“ lässt sie in Ruhe
+  out.oninput = e => { if (e.target.dataset.gr) d.items[e.target.dataset.gr].fixed = true; refresh(); }; out.onchange = refresh; refresh();
   $("#t-save", out).onclick = async () => {
     const m = chipVal(out, "t-meal") || meal, day = curDay || S.today;
     const list = d.items.map((it, i) => ({ it, i })).filter(({ it, i }) => it.candidates.length && $(`[data-on="${i}"]`, out).checked && grams(i) > 0)
@@ -2750,6 +2812,9 @@ async function viewMore() {
         <p class="note"><b>Aktivität</b>: Schritte über ${num.format(s.steps_baseline)} geben Punkte. Geschätzt ≈ 0,0005 kcal je Schritt und kg, davon nur die Hälfte – Schätzungen sind meist zu hoch.</p>
         <p class="note"><b>Training</b>: (Belastung in MET − 1) × kg × Stunden, also nur der Verbrauch über Ruhe, davon die Hälfte, höchstens ${S.training ? S.training.max_points_day : 15} Punkte am Tag. Schritte, die beim Gehen, Laufen oder Wandern schon gezählt haben, werden abgezogen.</p>
       </details></div>
+    ${S.ai ? `<div class="card"><h2>✨ KI</h2>
+      <label class="switch"><span>Essen vom Foto schätzen</span><input type="checkbox" id="ai-photo-on" ${s.ai_photo ? "checked" : ""}></label>
+      <p class="note">Neuer Knopf beim Erfassen: Foto vom Teller machen, die KI schlägt Lebensmittel und Mengen vor. Das Foto geht dafür an den eingerichteten KI-Dienst. Mengen vom Foto bleiben grob, verstecktes Fett sieht die KI nicht. Wo es darauf ankommt, lieber wiegen.</p></div>` : ""}
     <div class="card"><h2>👟 Schritte</h2>
       <div class="grid2"><label class="f"><span>Grundlinie</span><input type="number" id="s-base" value="${s.steps_baseline}" step="500"></label>
       <label class="f"><span>Tagesziel</span><input type="number" id="s-goal" value="${s.steps_goal}" step="500"></label></div>
@@ -2830,6 +2895,11 @@ async function viewMore() {
     try { S = await api("/api/settings", { method: "PUT", body: { fast_window: hm, fast_push: $("#f-push").checked } }); toast("Gespeichert"); }
     catch (e) { toast(e.message); }
   };
+  $("#ai-photo-on") && ($("#ai-photo-on").onchange = async e => {
+    const on = e.target.checked;
+    try { S = await api("/api/settings", { method: "PUT", body: { ai_photo: on } }); toast(on ? "Essen vom Foto an" : "Essen vom Foto aus"); }
+    catch (err) { e.target.checked = !on; toast(err.message); }
+  });
   $("#edit-goals").onclick = openGoals;
   $("#own").onclick = openOwn;
   bindPlanCard();

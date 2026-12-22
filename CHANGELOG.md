@@ -6,6 +6,12 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- Essen vom Foto schätzen: Teller fotografieren, die KI schlägt Lebensmittel und Mengen vor, die Nährwerte kommen wie sonst aus der Datenbank. Standard aus, einschalten unter Mehr → KI. Gegen den Größenfehler (kleiner Teller nah wirkt wie ein großer weit weg) gibt man den Teller-Durchmesser an, das Gerät merkt ihn sich; sonst dient Besteck im Bild als Maßstab. FitPath zeigt eine kcal-Spanne, je nach Maßstab enger oder breiter, und „Alles kleiner/größer“ korrigiert alle Mengen auf einmal.
+
+### Geändert
+- Erfassen per Text: Findet der Suchbegriff der KI nichts, sucht FitPath mit der Bezeichnung weiter („Brokkoli“ statt „Brokkoli gekocht“). Die KI kennt mehr BLS-Namen für Soßen, Dressings und Gemüse.
+
 ## [0.32.5] – 2026-12-20
 
 ### Sicherheit
