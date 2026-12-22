@@ -2898,7 +2898,6 @@ function updateHtml() {
   const u = S.update || [];
   if (!u.length) return "";
   return `<div class="card upd-card"><div class="card-head"><h2>📦 Version ${esc(u[0].version)} ist da</h2><small>installiert: ${esc(S.version)}</small></div>
-      <p class="note">Aktualisiert wird auf dem Server, z. B. in Dockge mit „Update“.</p>
       ${more(u.map(r => (u.length > 1 ? `<h3>${esc(r.version)}</h3>` : "") + notesHtml(r.notes)).join(""), "Was ist neu")}</div>`;
 }
 

@@ -6,6 +6,9 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Update-Karte unter „Mehr“: Hinweis zum Aktualisieren auf dem Server entfernt.
+
 ## [0.37.2] – 2026-12-22
 
 ### Behoben
