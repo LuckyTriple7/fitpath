@@ -275,7 +275,9 @@ def search_brands(conn, q: str) -> list | None:
     Beim Auswählen übernimmt sie barcode() über den Code. None: Der Auszug ist noch nicht geladen."""
     if not brands.info():
         return None
-    hits = brands.search(_norm(q))
+    words = lambda s: re.findall(r"[^\W_]+", _norm(s))  # noqa: E731
+    # Name genau wie gesucht zuerst („Dino Nuggets“ vor „Dino Nuggets Vegan“), sonst bleibt die Reihenfolge
+    hits = sorted(brands.search(_norm(q)), key=lambda h: words(h["name"]) != words(q))
     known = {r[0] for r in conn.execute(
         f"SELECT code FROM foods WHERE source IN ('off', 'custom') AND hidden = 0 AND code IN ({','.join('?' * len(hits))})",
         [h["code"] for h in hits])}

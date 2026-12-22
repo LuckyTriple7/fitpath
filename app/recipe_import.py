@@ -228,6 +228,8 @@ def match(conn, line: str, search: str | None = None, grams: float | None = None
     hits = foods.search(conn, term, 5) if term else []
     if not hits and " " in term:
         hits = foods.search(conn, term.split()[-1], 5)      # „rote Linsen“ → „Linsen“
+    if not hits and term:
+        hits = (foods.search_brands(conn, term) or [])[:5]
     g = grams or p["grams"]
     if not g and p["amount"] and hits and hits[0]["portions"]:
         g = hits[0]["portions"][0]["g"] * p["amount"]

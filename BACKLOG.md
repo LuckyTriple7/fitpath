@@ -25,7 +25,6 @@ Verglichen mit WW, Yazio, MyFitnessPal, Lose It!, FDDB, Noom, MacroFactor. Grob 
 - Bewusst nicht: Community/Social, große Rezeptdatenbank (Inhalte, Lizenzen), Mikronährstoffe.
 
 ### Ideen
-- Markenprodukte auch bei Zutaten im Gericht und bei den KI-Vorschlägen anbieten (statt geschätzter Nährwerte, z. B. Dino-Nuggets).
 - Wasser trinken zählen (siehe oben).
 - Receive/Writeback von Life Dashboard: Gewicht aus FitPath nach Health Connect zurückschreiben.
 - **Tagesrückblick ausbauen** (nach 0.27.0):
@@ -65,4 +64,4 @@ Commit-Angaben bis 18.11.2026 beziehen sich auf das frühere Sammel-Repo, aus de
 - **26.11.2026** Hinweis „über Schritte“ im Trainingsfenster (0.29.1); Übernehmen von beliebigem Tag und in andere Mahlzeit, Einträge verschieben und kopieren (0.30.0)
 - **26.11.2026** Intervallfasten 14:10, 16:8, 18:6: Karte auf Heute, Uhrzeit je Eintrag, Erinnerungen ans Fenster, Statistik
 - **22.12.2026** Essen vom Foto schätzen (Schalter, Standard aus) mit Teller-Durchmesser als Maßstab, kcal-Spanne und Korrektur aller Mengen
-- **22.12.2026** Markenprodukte in der Suche: wöchentlicher Auszug aus Open Food Facts (Deutschland, 221.007 Produkte, gebaut auf GitHub), Suche auf dem eigenen Server. Dazu KI-Kosten (heute, Monat, gesamt) und Update-Anzeige (0.36.0).
+- **22.12.2026** Markenprodukte in der Suche: wöchentlicher Auszug aus Open Food Facts (Deutschland, 221.007 Produkte, gebaut auf GitHub), Suche auf dem eigenen Server, auch bei Zutaten im Gericht und in den KI-Vorschlägen. Dazu KI-Kosten (heute, Monat, gesamt) und Update-Anzeige (0.36.0).

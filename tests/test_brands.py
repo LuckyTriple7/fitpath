@@ -85,6 +85,8 @@ def test_pick_saves_without_asking_online(packed, monkeypatch):
     monkeypatch.setattr(httpx2, "get", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("nicht online fragen")))
     with db.connect() as conn:
         conn.execute("DELETE FROM foods WHERE source = 'off'")
+    assert c.get("/api/foods/brands", params={"q": "Nuggets de dino"}).json()[0]["name"] == "Nuggets de Dino"
+    assert c.get("/api/foods/brands", params={"q": "nuggetsriegel"}).json()[0]["name"] == "Nuggetsriegel"
     hit = c.get("/api/foods/brands", params={"q": "Dino Nuggets"}).json()[0]
     assert hit["code"] == "4000000000101" and "id" not in hit and hit["points_100"] > 0
     food = c.get(f"/api/foods/barcode/{hit['code']}").json()["food"]
@@ -96,3 +98,36 @@ def test_pick_saves_without_asking_online(packed, monkeypatch):
     with db.connect() as conn:
         conn.execute("DELETE FROM foods WHERE source = 'off'")
     c.__exit__(None, None, None)
+
+
+def test_ai_and_recipe_import_use_brands(packed, monkeypatch):
+    from app import ai, recipe_import
+    serve(monkeypatch, httpx2.Response(200, content=iter([packed])))
+    c = client()
+    with db.connect() as conn:
+        def first(**it):
+            got = ai.match_items(conn, {"items": [{"grams": 90, **it}]})["items"][0]["candidates"]
+            return [(f["name"], f["brand"]) for f in got]
+        assert first(label="Dino-Nuggets", search="Xyznuggets") == []              # Auszug fehlt: wie bisher
+        brands.load()
+        # Datenbank kennt es nicht: echtes Produkt statt Schätzung, Menge im Text stört nicht
+        assert first(label="2 Dino-Nuggets", search="Xyznuggets")[0] == ("Dino-Nuggets", "Testmarke")
+        # genannte Marke zuerst (auch wenn der Name nicht ganz stimmt), BLS-Treffer dahinter
+        named = first(label="Reis", search="Reis gekocht", product="Testmarke Dino Nuggets classic")
+        assert named[0] == ("Dino-Nuggets", "Testmarke") and any(n.startswith("Reis") for n, _ in named)
+        # ohne Marke bleibt BLS vorn, bekannte Bezeichnungen bekommen keine Marken dazu
+        assert all(b is None for _, b in first(label="Reis", search="Reis gekocht"))
+        assert first(label="Dino-Nuggets", search="Reis gekocht")[0][1] is None
+        assert ("Dino-Nuggets", "Testmarke") in first(label="Dino-Nuggets", search="Reis gekocht")
+        # eigene, früher geschätzte Werte: echtes Produkt davor
+        fid = db_food(conn, "Dino-Nuggets", ai.ESTIMATE_BRAND)
+        assert [b for _, b in first(label="Dino-Nuggets", search="Dino-Nuggets")] == ["Testmarke", "Testmarke", ai.ESTIMATE_BRAND]
+        conn.execute("DELETE FROM foods WHERE id = ?", (fid,))
+        hit = recipe_import.match(conn, "200 g Dino-Nuggets")
+        assert hit["use"] and hit["candidates"][0]["code"] == "4000000000101" and hit["grams"] == 200
+    c.__exit__(None, None, None)
+
+
+def db_food(conn, name, brand):
+    from app import foods
+    return foods.create_custom(conn, {"name": name, "brand": brand, "kcal": 250, "protein": 14, "fat": 13, "carbs": 19})

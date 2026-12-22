@@ -1771,12 +1771,28 @@ async function openEntry(e) {
   openAmount(food, e.meal, e);
 }
 
+/* Vorschläge ohne id gehören noch nicht zur eigenen Datenbank: Markenprodukt über den Code übernehmen,
+   KI-Schätzung als eigenes Lebensmittel anlegen. Merkt sich die id, ein zweiter Versuch legt nichts doppelt an. */
+async function ownId(f) {
+  if (f.id) return f.id;
+  const own = f.code ? (await api(`/api/foods/barcode/${f.code}`)).food : await api("/api/foods", { method: "POST", body: f });
+  if (!own) throw new Error("Produkt gerade nicht verfügbar");
+  return (f.id = own.id);
+}
+
+/* Zutaten: eigene und BLS-Lebensmittel (ohne Gerichte und Teller), dazu Markenprodukte */
+async function searchIngredients(term, max) {
+  const q = encodeURIComponent(term);
+  const [own, marken] = await Promise.all([api(`/api/foods/search?q=${q}`), api(`/api/foods/brands?q=${q}`).catch(() => null)]);
+  return { own: own.filter(h => h.source !== "recipe" && h.source !== "eatout").slice(0, max), marken: (marken || []).slice(0, max) };
+}
+
 /* ---------- Gericht aus Zutaten ---------- */
 
 function openRecipe(rec, meal, done = null) {
   const items = rec ? rec.recipe.items.map(i => ({ ...i })) : [];
   const cache = {};   // food_id -> Lebensmittel (für die Vorschau)
-  let servings = rec ? rec.recipe.servings : 2, timer = null, seq = 0;
+  let servings = rec ? rec.recipe.servings : 2, timer = null, seq = 0, brandHits = [];
   openSheet(`<h2>🍲 ${rec ? "Gericht bearbeiten" : "Gericht anlegen"}</h2>
     ${rec ? "" : `<div class="row nowrap"><input type="url" id="r-link" class="grow" placeholder="🔗 Rezept-Link (Cookidoo, Chefkoch …)" autocomplete="off">
       <button class="btn small" id="r-import">Holen</button></div><p class="note">Oder von Hand: Zutaten unten suchen und antippen.</p>`}
@@ -1832,16 +1848,24 @@ function openRecipe(rec, meal, done = null) {
         const term = $("#r-q", root).value.trim(), my = ++seq;
         if (!term) { $("#r-hits", root).innerHTML = ""; return; }
         try {
-          const hits = (await api(`/api/foods/search?q=${encodeURIComponent(term)}`)).filter(h => h.source !== "recipe" && h.source !== "eatout").slice(0, 8);
+          const { own, marken } = await searchIngredients(term, 8);
           if (my !== seq) return;
-          hits.forEach(h => (cache[h.id] = h));
-          $("#r-hits", root).innerHTML = hits.length ? foodList(hits) : `<div class="empty">Nichts gefunden.</div>`;
+          own.forEach(h => (cache[h.id] = h));
+          brandHits = marken;
+          $("#r-hits", root).innerHTML = (own.length ? foodList(own) : "") + (marken.length ? `<h3 class="mt">Markenprodukte</h3>${foodList(marken)}` : "")
+            || `<div class="empty">Nichts gefunden.</div>`;
         } catch (_) { $("#r-hits", root).innerHTML = `<div class="empty">Offline</div>`; }
       }, 180);
     };
-    $("#r-hits", root).onclick = e => {
-      const li = e.target.closest("[data-food]"); if (!li) return;
-      const f = cache[+li.dataset.food];
+    $("#r-hits", root).onclick = async e => {
+      const li = e.target.closest("[data-food], [data-code]"); if (!li) return;
+      const f = li.dataset.code ? brandHits.find(h => h.code === li.dataset.code) : cache[+li.dataset.food];
+      if (!f.id) {
+        const my = ++seq;                                   // zweiter Tipp währenddessen: nur einmal hinzufügen
+        try { await ownId(f); } catch (err) { return toast(err.message); }
+        if (my !== seq) return;
+        cache[f.id] = f;
+      }
       const g = f.portions && f.portions[0] ? f.portions[0].g : 100;
       items.push({ food_id: f.id, name: f.name, grams: g });
       $("#r-q", root).value = ""; $("#r-hits", root).innerHTML = "";
@@ -1891,7 +1915,7 @@ function openRecipeImport(prop, meal) {
         <div class="bd"><div class="meta">${esc(it.line)}</div></div>
         ${decField(`data-g="${i}"`, numIn.format(it.grams))}<span class="muted">g</span>
         <button class="btn icon small-icon" data-find="${i}" aria-label="Anders suchen">🔎</button>
-          ${it.candidates.length ? `<select data-pick="${i}">${it.candidates.map((c, k) => `<option value="${k}" ${k === it.pick ? "selected" : ""}>${esc(c.name)} · ${Math.round(c.kcal || 0)} kcal/100 g${c.zero ? " · 0 P" : ""}</option>`).join("")}</select>`
+          ${it.candidates.length ? `<select data-pick="${i}">${it.candidates.map((c, k) => `<option value="${k}" ${k === it.pick ? "selected" : ""}>${esc(c.name)}${c.brand ? ` (${esc(c.brand)})` : ""} · ${Math.round(c.kcal || 0)} kcal/100 g${c.zero ? " · 0 P" : ""}</option>`).join("")}</select>`
             : `<div class="meta full" style="color:var(--warn)">Kein Treffer für „${esc(it.search)}“</div>`}</li>`).join("");
       summary();
     };
@@ -1921,7 +1945,7 @@ function openRecipeImport(prop, meal) {
       const b = e.target.closest("[data-find]"); if (!b) return;
       const it = items[+b.dataset.find];
       const term = (prompt("Suchbegriff für diese Zutat:", it.search) || "").trim(); if (!term) return;
-      try { it.candidates = (await api(`/api/foods/search?q=${encodeURIComponent(term)}`)).filter(h => h.source !== "recipe" && h.source !== "eatout").slice(0, 5); }
+      try { const { own, marken } = await searchIngredients(term, 5); it.candidates = [...own, ...marken]; }
       catch (err) { return toast(err.message); }
       it.search = term; it.pick = 0; it.use = it.candidates.length > 0; draw();
     });
@@ -1930,6 +1954,7 @@ function openRecipeImport(prop, meal) {
     $("#i-save", root).onclick = async () => {
       const used = items.filter(it => it.use && it.candidates.length && it.grams > 0);
       if (!used.length) return toast("Mindestens eine Zutat auswählen");
+      try { for (const it of used) await ownId(food(it)); } catch (err) { return toast(err.message); }
       const body = { name: $("#i-name", root).value.trim() || prop.name, servings, total_g: parseNum($("#i-total", root).value),
                      source_url: prop.url, items: used.map(it => ({ food_id: food(it).id, grams: it.grams })) };
       try { const f = await api("/api/recipes", { method: "POST", body }); lists = null; toast("Gericht gespeichert"); openAmount(f, meal); }
@@ -2050,7 +2075,7 @@ function showProposals(root, d, meal) {
         <span class="val" data-pv="${i}"></span>
         <select data-c="${i}" aria-label="Lebensmittel für ${esc(it.label)}">${it.candidates.map((c, k) =>
           `<option value="${k}">${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""} · ${c.zero ? "0 P" : isPoints() ? c.points_100 + " P" : Math.round(c.kcal) + " kcal"}/100 g</option>`).join("")}</select>
-        ${it.candidates[0].id ? "" : `<div class="meta full">Nährwerte von der KI geschätzt</div>`}`
+        ${it.candidates[0].id || it.candidates[0].code ? "" : `<div class="meta full">Nährwerte von der KI geschätzt</div>`}`
         : `<div class="meta full">Nichts gefunden zu „${esc(it.search)}“, bitte über die Suche erfassen</div>`}</li>`).join("")}</ul>
     <div class="card" style="text-align:center"><small class="muted">Zusammen</small><div style="font-size:1.6rem;font-weight:600" id="t-sum"></div>
       ${d.spread ? `<small class="muted" id="t-range"></small>
@@ -2084,10 +2109,7 @@ function showProposals(root, d, meal) {
     if (!chosen.length) return toast("Nichts ausgewählt");
     const btn = $("#t-save", out); btn.disabled = true;      // doppelter Tipp legte Lebensmittel doppelt an
     try {
-      for (const { i } of chosen) {                          // id gleich merken: ein zweiter Versuch legt nichts doppelt an
-        const f = pick(i);
-        if (!f.id) f.id = (await api("/api/foods", { method: "POST", body: f })).id;
-      }
+      for (const { i } of chosen) await ownId(pick(i));
     } catch (e) { btn.disabled = false; return toast(e.message); }
     const list = chosen.map(({ it, i }) => ({ id: uuid(), food_id: pick(i).id, grams: grams(i), portion: it.label.slice(0, 40), meal: m, day }));
     try { await api("/api/log", { method: "POST", body: list }); await loadState(); }

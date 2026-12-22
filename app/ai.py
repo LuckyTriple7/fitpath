@@ -66,12 +66,14 @@ SEARCH_RULE = """- search: Suchbegriff wie in einer deutschen Nährwerttabelle (
   Ausgefallene Namen auf das übliche Gericht zurückführen: Chicken Nuggets → "Hähnchenbrustfilet paniert",
   "cremige Soße mit Kräutern" → "Kräutersauce".
   Bei Markenprodukten die Produktart (z. B. "Nuss-Nougat-Creme" statt Markenname).
+- product: nur wenn eine Marke genannt oder auf dem Bild eindeutig zu erkennen ist: Marke und Produkt ohne Menge,
+  z. B. "Ferrero Nutella", "Bifi Roll", "Ehrmann High Protein Pudding". Sonst null. Nie eine Marke raten.
 """
 
 PARSE_SYSTEM = """Du zerlegst eine Beschreibung von Essen und Trinken in einzelne Lebensmittel.
 Antworte ausschließlich mit JSON, ohne Text davor oder danach:
 {"meal": "fruehstueck" | "mittag" | "abend" | "snack" | null,
- "items": [{"label": "...", "search": "...", "grams": 123}]}
+ "items": [{"label": "...", "search": "...", "product": null, "grams": 123}]}
 
 - label: der Teil der Beschreibung mit Menge, z. B. "2 Brötchen", "Schuss Milch".
 """ + SEARCH_RULE + """- grams: geschätzte gegessene Menge in Gramm (Getränke: ml ≈ g). Übliche Mengen:
@@ -233,7 +235,7 @@ async def read_label(images: list) -> dict:
 PHOTO_SYSTEM = """Du schätzt anhand eines Fotos, welche Lebensmittel in welcher Menge auf dem Teller, in der Schüssel oder im Glas sind.
 Antworte ausschließlich mit JSON, ohne Text davor oder danach:
 {"scale": "teller" | "objekt" | "keiner", "basis": "...",
- "items": [{"label": "...", "search": "...", "grams": 123}]}
+ "items": [{"label": "...", "search": "...", "product": null, "grams": 123}]}
 
 Wie groß etwas im Bild wirkt, hängt vom Abstand der Kamera ab. Bestimme deshalb zuerst den Maßstab:
 - scale "teller": Der Durchmesser ist angegeben und das Geschirr ist im Bild erkennbar. Rechne alle Größen darauf um.
@@ -280,8 +282,20 @@ def extract_json(text: str) -> dict:
     return json.loads(m.group(0))
 
 
+def _brand_hits(conn, text: str, shorten: bool = False) -> list:
+    """Markenprodukte zu einer Bezeichnung, ohne Mengenangabe („2 Bifi Roll“). shorten: Findet der volle Name
+    nichts, hinten Wörter weglassen, aber mindestens zwei behalten (nur die Marke wäre beliebig)."""
+    words = re.sub(r"\b\d[\d.,]*\s*(?:g|kg|ml|l|x|stk|stück)?\b", " ", text, flags=re.I).split()
+    while words:
+        hits = foods.search_brands(conn, " ".join(words))
+        if hits or not shorten or len(words) <= 2:
+            return (hits or [])[:3]
+        words.pop()
+    return []
+
+
 def match_items(conn, parsed: dict) -> dict:
-    """Vorschläge aus der eigenen Datenbank zu den Begriffen der KI."""
+    """Vorschläge zu den Begriffen der KI: eigene Datenbank und Markenprodukte."""
     out = []
     for it in list(parsed.get("items") or [])[:15]:
         if not isinstance(it, dict):
@@ -294,12 +308,19 @@ def match_items(conn, parsed: dict) -> dict:
         label = str(it.get("label") or search)[:80]
         # „Brokkoli gekocht“ findet nichts (BLS: Broccoli), „Brokkoli“ schon
         hits = (foods.search(conn, search, 5) or foods.search(conn, label, 5)) if search else []
+        # Genanntes Markenprodukt zuerst; sonst Marken nur, wenn die Datenbank die Bezeichnung nicht kennt.
+        # Vor den eigenen Treffern stehen sie dann nur, wenn es keine gibt oder der beste bloß geschätzt ist.
+        named = _brand_hits(conn, str(it.get("product") or "")[:80], shorten=True)
+        guess = not hits or hits[0]["brand"] == ESTIMATE_BRAND
+        other = _brand_hits(conn, label) if not named and (guess or not foods.search(conn, label, 1)) else []
+        hits = named + other + hits if guess else named + hits + other
         out.append({"label": label, "search": search, "grams": round(grams),
                     "candidates": hits})
     meal = parsed.get("meal") if parsed.get("meal") in diary.MEALS else None
     return {"meal": meal, "items": out}
 
 
+ESTIMATE_BRAND = "KI-Schätzung"
 ESTIMATE_SYSTEM = """Du schätzt Nährwerte je 100 g verzehrfertig für Lebensmittel, die in einer deutschen Nährwerttabelle fehlen.
 Du bekommst eins pro Zeile mit Nummer. Nimm typische Werte vergleichbarer Produkte im deutschen Handel.
 Antworte ausschließlich mit JSON, ein Eintrag je Zeile:
@@ -324,7 +345,7 @@ async def estimate_missing(data: dict) -> dict:
                 continue
             food = dict.fromkeys(c.strip() for c in foods.FOOD_COLS.split(","))
             food |= {k: v[k] for k in db.NUTRIENTS}
-            food |= {"source": "custom", "name": missing[i]["label"], "brand": "KI-Schätzung"}
+            food |= {"source": "custom", "name": missing[i]["label"], "brand": ESTIMATE_BRAND}
             missing[i]["candidates"] = [foods.as_dict(food)]
     except Exception as exc:          # Zugabe: die übrigen Vorschläge bleiben auch ohne Schätzung nutzbar
         print(f"KI-Schätzung: {exc}", flush=True)
