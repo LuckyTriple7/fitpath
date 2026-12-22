@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.34.0] – 2026-12-22
+
 ### Behoben
 - Essen und Packung fotografieren brach auf manchen Android-Handys mit „zu wenig Arbeitsspeicher“ ab, weil Android den Browser beendet, während die Kamera-App offen ist. FitPath nimmt das Foto jetzt mit der Kamera direkt in der Seite auf. Ohne Kamera-Erlaubnis geht es weiter über die Kamera-App.
 
