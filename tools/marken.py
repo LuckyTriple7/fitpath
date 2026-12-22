@@ -10,6 +10,7 @@ import math
 import os
 import sqlite3
 import sys
+import urllib.request
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -22,11 +23,24 @@ NUTRIENTS = {"kcal": "energy-kcal", "protein": "proteins", "fat": "fat", "satfat
 FIELDS = ["code", "de", "main", "lang", "brands", "serving", "package", "unit", "scans", *NUTRIENTS]
 
 
+def direct(url: str) -> str:
+    """Weiterleitung einmal auflösen. DuckDB liest in vielen Stücken; ginge jedes über Hugging Face, käme 429."""
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": "bytes=0-3", "User-Agent": "FitPath"}), timeout=60) as r:
+        if r.read(4) != b"PAR1":
+            raise SystemExit("Quelle ist keine Parquet-Datei")
+        return r.url
+
+
 def read(source: str):
     import duckdb
+    if source.startswith("https://"):
+        source = direct(source)
     name = "list_filter(product_name, lambda x: x.lang = '{}')[1].text"
     cols = ", ".join(f"list_filter(nutriments, lambda x: x.name = '{off}')[1].\"100g\" AS {own}" for own, off in NUTRIENTS.items())
-    cur = duckdb.connect().execute(
+    conn = duckdb.connect()
+    if source.startswith("https://"):
+        conn.execute("SET allow_asterisks_in_http_paths = true")      # die direkte Adresse enthält ein * in der Signatur
+    cur = conn.execute(
         f"SELECT code, {name.format('de')} AS de, {name.format('main')} AS main, lang, brands, serving_quantity, "
         f"product_quantity, product_quantity_unit, unique_scans_n, {cols} FROM read_parquet(?) "
         "WHERE list_contains(countries_tags, 'en:germany') AND obsolete IS NOT TRUE", [source])
