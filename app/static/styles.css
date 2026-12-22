@@ -402,6 +402,13 @@ input[type=range] { width: 100%; accent-color: var(--accent); height: 36px; }
 .bmi-scale b { position: absolute; top: -5px; width: 4px; height: 22px; margin-left: -2px; background: var(--text); border-radius: 2px; }
 .bmi-scale u { position: absolute; top: -3px; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--text); text-decoration: none; }
 .brand .ver { font-weight: 500; font-size: .75rem; color: var(--muted); margin-left: -4px; align-self: flex-end; padding-bottom: 3px; }
+/* Neue Version: Marke neben der Versionsnummer, Punkt am Reiter „Mehr“, Karte oben auf „Mehr“ */
+.brand .upd { font-size: .8rem; font-weight: 600; line-height: 1; color: var(--text); text-decoration: none; padding: 8px;
+  border: 1px solid var(--accent); border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.brand .upd[hidden], .topbar:has(.netstate:not([hidden])) .upd { display: none; }
+.tabbar a.has-upd .ti { position: relative; }
+.tabbar a.has-upd .ti::after { content: ""; position: absolute; top: 0; right: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.upd-card { border-color: var(--accent); }
 
 /* Kopplung per QR-Code/Code */
 .pair-qr { display: flex; justify-content: center; margin: 16px 0 8px; }

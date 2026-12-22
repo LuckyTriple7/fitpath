@@ -167,6 +167,10 @@ async function loadState() {
     S = await api("/api/state" + dayParam());
     if (!dayParam()) store("fp_state", S);
     if (S.version) $("#app-ver").textContent = "v" + S.version;
+    const upd = (S.update || [])[0];
+    $("#app-upd").hidden = !upd;
+    if (upd) $("#app-upd").setAttribute("aria-label", `Update auf Version ${upd.version} verfügbar`);
+    $('.tabbar [data-tab="mehr"]').classList.toggle("has-upd", !!upd);
   } catch (e) {
     if (e instanceof AuthError) throw e;
     S = S || store("fp_state");
@@ -291,6 +295,7 @@ async function render() {
   celebrate(pendingCelebrations());
 }
 $("#sos-top").onclick = () => openSOS();
+$("#app-upd").onclick = () => window.scrollTo(0, 0);   // schon auf „Mehr“: kein hashchange
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
 
 let pairRun = 0;   // laufende Kopplung auf der Anmeldeseite (neue Nummer = alte stoppt)
@@ -2868,9 +2873,22 @@ function openPause(kind) {
   });
 }
 
+/* Changelog-Text eines Releases: nur Überschriften, Listenpunkte und **fett**, alles andere bleibt Text */
+const notesHtml = md => esc(md).split("\n").map(l => l.trim()).filter(Boolean)
+  .map(l => l.startsWith("#") ? `<p><b>${l.replace(/^#+\s*/, "")}</b></p>` : `<p>${l.replace(/^- /, "• ")}</p>`).join("")
+  .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`/g, "");
+
+function updateHtml() {
+  const u = S.update || [];
+  if (!u.length) return "";
+  return `<div class="card upd-card"><div class="card-head"><h2>📦 Version ${esc(u[0].version)} ist da</h2><small>installiert: ${esc(S.version)}</small></div>
+      <p class="note">Aktualisiert wird auf dem Server, z. B. in Dockge mit „Update“.</p>
+      ${more(u.map(r => (u.length > 1 ? `<h3>${esc(r.version)}</h3>` : "") + notesHtml(r.notes)).join(""), "Was ist neu")}</div>`;
+}
+
 async function viewMore() {
   const s = S.settings, b = S.overview.budget;
-  view.innerHTML = `
+  view.innerHTML = `${updateHtml()}
     <div class="card"><div class="card-head"><h2>🎯 Ziele und Profil</h2><button class="btn small" id="edit-goals">Ändern</button></div>
       <p>${s.mode === "keep" ? "Gewicht halten" : `Abnehmen, ${num1.format(s.pace)} kg pro Woche`} · Ziel ${num1.format(s.goal_weight)} kg</p>
       <p class="note">Budget: <b>${num.format(b.target)} kcal = ${b.points} Punkte</b> pro Tag</p>

@@ -117,7 +117,7 @@ Versionen nach SemVer, Änderungen im [CHANGELOG.md](CHANGELOG.md). Die Version 
 cd /opt/docker/stacks/fitpath && docker compose pull && docker compose up -d
 ```
 
-In Dockge reicht **Update**. Eine Version festhalten oder zurückgehen: in `compose.yml` statt `latest` z. B. `1.2.3` eintragen. Neue Datenbank-Spalten ergänzt die App beim Start selbst.
+Gibt es eine neue Version, zeigt FitPath oben neben der Versionsnummer **Update** und unter **Mehr**, was sich geändert hat (Abfrage der GitHub-Releases beim Start und dann einmal am Tag, ohne Daten aus FitPath). In Dockge reicht **Update**. Eine Version festhalten oder zurückgehen: in `compose.yml` statt `latest` z. B. `1.2.3` eintragen. Neue Datenbank-Spalten ergänzt die App beim Start selbst.
 
 Release machen (Einträge stehen unter „Unveröffentlicht“ im Changelog):
 
@@ -297,6 +297,7 @@ Uhrzeiten und Zahlen gibt die App unabhängig von der Browsersprache ein: Uhrzei
 | `app/swaps.py` | Lieber-Tausch: Alternativen je Gelüst (BLS-Codes), Reihenfolge nach Nutzung |
 | `app/ingest.py` | Health-Connect-Webhook, Koppel-Link, Diagnose |
 | `app/ai.py` | KI: Erfassen per Text und Essensfoto, Nährwerte vom Foto der Packung |
+| `app/update.py` | Tägliche Abfrage der GitHub-Releases für die Update-Anzeige |
 | `app/push.py` | VAPID (erzeugt beim ersten Start), Erinnerungen alle 5 Minuten |
 | `app/auth.py`, `app/cli.py`, `app/backup.py` | Einmal-Links, Kopplung per QR-Code/Code, Geräte, Kommandozeile, tägliche Sicherung |
 | `app/static/` | PWA: `index.html`, `app.js`, `styles.css`, `sw.js`, Manifest, Icons; `icons.svg` = Linien-Icons (Lucide, ISC) für den Stil „Sachlich“ |

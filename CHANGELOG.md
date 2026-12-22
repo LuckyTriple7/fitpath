@@ -6,6 +6,9 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- Update-Anzeige: Gibt es eine neue Version, steht oben neben der Versionsnummer „Update“, und am Reiter „Mehr“ erscheint ein Punkt. Oben auf „Mehr“ zeigt eine Karte die neue Version und was sich geändert hat. Der Server fragt dafür einmal am Tag die Releases auf GitHub ab und schickt keine Daten aus FitPath mit.
+
 ## [0.35.0] – 2026-12-22
 
 ### Geändert

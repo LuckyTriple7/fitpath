@@ -14,7 +14,7 @@ import httpx2
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
-from . import __version__, adaptive, ai, auth, eatout, backup, body, db, diary, fasting, foods, ingest, meals, motivation, plan, points, push, recipe_import, review, swaps, training
+from . import __version__, adaptive, ai, auth, eatout, backup, body, db, diary, fasting, foods, ingest, meals, motivation, plan, points, push, recipe_import, review, swaps, training, update
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 MAX_INGEST_BYTES = 12 * 1024 * 1024
@@ -31,7 +31,7 @@ async def lifespan(app):
         foods.ensure_seed(conn)
         eatout.sync(conn)
     push.ensure_vapid()
-    tasks = [asyncio.create_task(push.loop()), asyncio.create_task(backup.loop())]
+    tasks = [asyncio.create_task(push.loop()), asyncio.create_task(backup.loop()), asyncio.create_task(update.loop())]
     yield
     for task in tasks:
         task.cancel()
@@ -321,6 +321,7 @@ def _state(conn, day: str | None = None) -> dict:
         "training": training.catalog(),
         "ai": ai.available(),
         "version": __version__,
+        "update": update.available(),
         "server_time": db.iso(db.now_utc()),
     }
 
