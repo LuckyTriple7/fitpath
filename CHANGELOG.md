@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.38.1] – 2026-12-22
+
 ### Behoben
 - Die Update-Marke erschien nicht, solange die App durchgehend offen war oder beim Zurückwechseln noch ein Fenster offen stand. FitPath sieht jetzt auch dann alle 5 Minuten nach.
 
