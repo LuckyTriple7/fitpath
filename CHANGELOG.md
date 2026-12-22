@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.37.1] – 2026-12-22
+
 ### Behoben
 - Update-Anzeige: Eine neue Version erscheint jetzt nach spätestens 15 Minuten. Bisher fragte der Server nur einmal am Tag, die Marke kam deshalb bis zu 24 Stunden zu spät.
 
