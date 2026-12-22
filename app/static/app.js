@@ -2918,7 +2918,8 @@ async function viewMore() {
       </details></div>
     ${S.ai ? `<div class="card"><h2>✨ KI</h2>
       <label class="switch"><span>Essen vom Foto schätzen</span><input type="checkbox" id="ai-photo-on" ${s.ai_photo ? "checked" : ""}></label>
-      <p class="note">Die KI schlägt Lebensmittel und Mengen vor. Das Foto geht dafür an den eingerichteten KI-Dienst.</p>${more(PHOTO_HELP, "Anleitung")}</div>` : ""}
+      <p class="note">Die KI schlägt Lebensmittel und Mengen vor. Das Foto geht dafür an den eingerichteten KI-Dienst.</p>${more(PHOTO_HELP, "Anleitung")}
+      <div id="ai-costs"></div></div>` : ""}
     <div class="card"><h2>👟 Schritte</h2>
       <div class="grid2"><label class="f"><span>Grundlinie</span><input type="number" id="s-base" value="${s.steps_baseline}" step="500"></label>
       <label class="f"><span>Tagesziel</span><input type="number" id="s-goal" value="${s.steps_goal}" step="500"></label></div>
@@ -3038,7 +3039,7 @@ async function viewMore() {
       <p class="linkbox">${esc(r.url)}</p><button class="btn block" id="cp">Kopieren</button><button class="btn block mt" data-close>Fertig</button>`,
       root => { $("#cp", root).onclick = () => navigator.clipboard.writeText(r.url).then(() => toast("Kopiert")); });
   };
-  pushStatus(); loadDevices(); loadHC();
+  pushStatus(); loadDevices(); loadHC(); loadAiCosts();
 }
 
 async function loadHC() {
@@ -3142,6 +3143,19 @@ function openGoals() {
       closeSheet(); toast("Gespeichert"); viewMore();
     };
   }, true);
+}
+
+async function loadAiCosts() {
+  const box = $("#ai-costs");
+  if (!box) return;
+  let c;
+  try { c = await api("/api/ai/costs"); } catch (_) { return; }      // offline: Zeilen fehlen einfach
+  const usd = v => new Intl.NumberFormat("de-DE", { style: "currency", currency: "USD", maximumFractionDigits: v < 1 ? 4 : 2 }).format(v);
+  const row = (label, x) => `<div class="spread"><span>${label} <small>${num.format(x.calls)} ${x.calls === 1 ? "Anfrage" : "Anfragen"}</small></span><b>${usd(x.usd)}</b></div>`;
+  box.innerHTML = `<h3 class="mt">Kosten</h3>` + (c.since
+    ? `${row("Heute", c.today)}${row("Dieser Monat", c.month)}${row("Gesamt", c.total)}
+      <p class="note">Laut LiteLLM, gezählt seit ${fmtDay(c.since, { day: "2-digit", month: "2-digit", year: "numeric" })}</p>`
+    : `<p class="note">Erscheinen nach der nächsten KI-Anfrage, wenn der KI-Dienst sie mitschickt (LiteLLM).</p>`);
 }
 
 async function loadDevices() {

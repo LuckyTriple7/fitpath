@@ -138,6 +138,9 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
 
+CREATE TABLE IF NOT EXISTS ai_cost (
+    day TEXT PRIMARY KEY, usd REAL NOT NULL, calls INTEGER NOT NULL);   -- KI-Kosten je Tag laut Anbieter
+
 CREATE TABLE IF NOT EXISTS push_log (
     id INTEGER PRIMARY KEY, ts TEXT NOT NULL, kind TEXT NOT NULL, slot TEXT UNIQUE);
 """

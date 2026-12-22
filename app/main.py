@@ -493,6 +493,12 @@ async def recipe_update(food_id: int, request: Request, device=Depends(auth.requ
         return foods.get_recipe(conn, food_id)
 
 
+@app.get("/api/ai/costs")
+def ai_costs(device=Depends(auth.require)):
+    with db.connect() as conn:
+        return ai.costs(conn)
+
+
 @app.post("/api/ai/parse")
 async def ai_parse(request: Request, device=Depends(auth.require)):
     """Freitext → Vorschläge aus der eigenen Datenbank. Erfasst wird erst nach Bestätigung."""
@@ -1122,6 +1128,7 @@ def export(device=Depends(auth.require)):
             "workouts": [dict(r) for r in conn.execute("SELECT * FROM workouts ORDER BY start")],
             "meal_templates": [dict(r) for r in conn.execute("SELECT * FROM meal_templates ORDER BY name")],
             "events": [dict(r) for r in conn.execute("SELECT * FROM events ORDER BY ts")],
+            "ai_cost": [dict(r) for r in conn.execute("SELECT * FROM ai_cost ORDER BY day")],
             "foods_own": [dict(r) for r in conn.execute(
                 "SELECT * FROM foods WHERE source IN ('custom', 'off', 'recipe') OR fav = 1 OR zero_user IS NOT NULL "
                 "OR portions IS NOT NULL ORDER BY id")],

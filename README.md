@@ -237,6 +237,8 @@ Erfassen per Text läuft optional über einen beliebigen OpenAI-kompatiblen Endp
 
 Bei LiteLLM einen eigenen virtuellen Key mit kleinem Budget anlegen, der nur das gewählte Modell darf.
 
+**Kosten:** LiteLLM nennt die Kosten jeder Anfrage im Header `x-litellm-response-cost` (US-Dollar). FitPath zählt sie je Tag mit (Tabelle `ai_cost`) und zeigt unter **Mehr → ✨ KI** heute, diesen Kalendermonat und gesamt. Frühere Anfragen fehlen, andere Anbieter schicken den Header nicht.
+
 ### Essen vom Foto schätzen
 
 So geht's:

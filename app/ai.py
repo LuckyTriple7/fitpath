@@ -19,8 +19,10 @@ Fotos werden nicht gespeichert.
 """
 
 import json
+import math
 import os
 import re
+import sqlite3
 
 import httpx2
 
@@ -113,6 +115,33 @@ def available() -> bool:
     return bool(AI_KEY)
 
 
+def _add_cost(headers) -> None:
+    """Kosten dieser Anfrage in US-Dollar mitzählen. LiteLLM nennt sie im Header, andere Anbieter nicht."""
+    try:
+        usd = float(headers.get("x-litellm-response-cost", ""))
+    except ValueError:
+        return
+    if not math.isfinite(usd) or usd < 0:
+        return
+    try:
+        with db.connect() as conn:
+            conn.execute("INSERT INTO ai_cost (day, usd, calls) VALUES (?, ?, 1) "
+                         "ON CONFLICT(day) DO UPDATE SET usd = usd + excluded.usd, calls = calls + 1", (db.today(), usd))
+    except sqlite3.Error as exc:      # Zählen darf die Antwort nicht verhindern
+        print(f"KI-Kosten nicht gespeichert: {exc}", flush=True)
+
+
+def costs(conn) -> dict:
+    """Summen für heute, diesen Kalendermonat und gesamt (seit der ersten gezählten Anfrage)."""
+    day = db.today()
+
+    def total(where: str, *args) -> dict:
+        usd, calls = conn.execute(f"SELECT COALESCE(SUM(usd), 0), COALESCE(SUM(calls), 0) FROM ai_cost {where}", args).fetchone()
+        return {"usd": usd, "calls": calls}
+    return {"today": total("WHERE day = ?", day), "month": total("WHERE day LIKE ?", day[:7] + "-%"), "total": total(""),
+            "since": conn.execute("SELECT MIN(day) FROM ai_cost").fetchone()[0]}
+
+
 async def _complete(system: str, user, max_tokens: int = 700) -> str:
     """user: Text oder OpenAI-Inhaltsliste (Text und Bilder)."""
     async with httpx2.AsyncClient(timeout=httpx2.Timeout(45, connect=10)) as client:
@@ -129,6 +158,7 @@ async def _complete(system: str, user, max_tokens: int = 700) -> str:
             err = None
         kind = str(err.get("type") or err.get("code") or "")[:40] if isinstance(err, dict) else ""
         raise RuntimeError(f"LiteLLM {resp.status_code}{f' ({kind})' if kind else ''}")
+    _add_cost(resp.headers)
     content = resp.json()["choices"][0].get("message", {}).get("content")
     if isinstance(content, list):
         content = "".join(part.get("text", "") for part in content if isinstance(part, dict))

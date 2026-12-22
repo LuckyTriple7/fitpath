@@ -6,6 +6,9 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- KI-Kosten: Unter Mehr → KI stehen die Kosten für heute, diesen Monat und gesamt, dazu die Zahl der Anfragen. Gezählt wird ab dieser Version, wenn der KI-Dienst die Kosten mitschickt (LiteLLM).
+
 ## [0.36.0] – 2026-12-22
 
 ### Hinzugefügt
