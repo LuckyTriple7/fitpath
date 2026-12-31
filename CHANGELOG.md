@@ -18,6 +18,11 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 - Listen zeigen die Punkte der üblichen Portion statt für 100 g (Butter: 1 TL).
 - Eigene Treffer erscheinen sofort, Markenprodukte kommen nach.
 - „1,5 Stück“ statt „1,5× 1 Stück“, die Punkte-Formel ist hinter „Warum 4 P?“ eingeklappt, „Kopieren“ heißt „Als Kopie“, − ist bei einer halben Portion gesperrt.
+- Heute: „verbraucht“ im Ring ist größer, im Stil „Sachlich“ steht es neben dem Ring statt winzig darin.
+
+### Behoben
+- Heißhunger-SOS meldete „+15 XP“ auch dann, wenn ohne Verbindung nichts gespeichert wurde. Jetzt steht der Grund da, und bei „Geschafft“ bleibt das Blatt für einen neuen Versuch offen.
+- Lange Meldungen wurden auf dem Handy abgeschnitten, jetzt brechen sie um.
 
 ## [0.43.0] – 2026-12-31
 

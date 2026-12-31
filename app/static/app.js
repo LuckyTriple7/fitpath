@@ -690,6 +690,7 @@ function viewToday() {
       ${left < 0 && fromRes ? `<p><span class="pill warn">${num.format(fromRes)} ${unit()} aus der Wochenreserve</span></p>` : ""}
       <div class="tiles three">
         <div class="tile"><div class="v">${num.format(budget)}</div><div class="l">Budget</div></div>
+        <div class="tile used-tile"><div class="v">${num.format(used)}</div><div class="l">Verbraucht</div></div>
         <div class="tile"><div class="v">${bonus ? "+" + num.format(bonus) : "0"}</div><div class="l">Aktivität</div></div>
         <div class="tile"><div class="v">${num.format(reserve)}</div><div class="l">Reserve Woche</div></div>
       </div>
@@ -1015,7 +1016,7 @@ function mealHtml(key, label, icon) {
   const canCopy = !list.length;
   const tpls = list.length ? [] : (S.templates || []).filter(t => t.meal === key).slice(0, 3);
   return `<div class="card meal"><div class="card-head"><h2>${icon} ${label}</h2>
-      <div class="row nowrap"><span class="sum">${list.length ? withCU(fmtVal(sumP, sumK), sumC) : ""}</span>
+      <div class="row nowrap"><span class="sum">${list.length ? withCU(fmtVal(sumP, sumK).replace(" ", "\u00a0"), sumC) : ""}</span>
       ${canCopy ? `<button class="btn icon small-icon" data-copy="${key}" aria-label="${label} von einem anderen Tag übernehmen" title="Von einem anderen Tag übernehmen">↺</button>` : ""}
       ${list.length ? `<button class="btn icon small-icon" data-keep="${key}" aria-label="${label} als Mahlzeit merken" title="Als Mahlzeit merken">☆</button>` : ""}
       <button class="btn icon small-icon" data-add="${key}" aria-label="${label} erfassen">+</button></div></div>
@@ -1545,9 +1546,9 @@ function openSOS() {
   const s = S.settings, triggers = s.craving_triggers || [];
   const id = uuid(), started = Date.now(), total = 600;
   let timer = null, trigger = null, intensity = 6, food = null;
-  const save = async (resisted, swap = null) => {
+  const save = async (resisted, swap = null) => {      // liefert den Grund, wenn es nicht geklappt hat
     const body = { id, kind: "craving", trigger, intensity, resisted, food: food && food.key, swap, duration_s: Math.round((Date.now() - started) / 1000) };
-    try { S = await api("/api/events", { method: "POST", body }); } catch (e) { toast(e.message); }
+    try { S = await api("/api/events", { method: "POST", body }); return ""; } catch (e) { return `Heißhunger nicht gespeichert: ${e.message}`; }
   };
   const logParts = async parts => {
     for (const p of parts) {
@@ -1583,7 +1584,8 @@ function openSOS() {
       const tb = $("#sos-treat", root);
       tb && (tb.onclick = async () => {
         if (!(await logParts(food.treat.parts))) return;
-        await save(false, "genuss"); closeSheet(); viewToday(); toast("Bewusst genießen – ist erfasst. Kein schlechtes Gewissen.");
+        const err = await save(false, "genuss"); closeSheet(); viewToday();
+        toast(err ? `${food.treat.name} erfasst. ${err}` : "Bewusst genießen – ist erfasst. Kein schlechtes Gewissen.", err ? 6000 : 2600);
       });
     };
     $("#sos-food", root).onclick = e => {
@@ -1595,7 +1597,8 @@ function openSOS() {
       const li = e.target.closest("[data-swap]"); if (!li || !food) return;
       const x = food.swaps.find(w => w.key === li.dataset.swap);
       if (!x || !(await logParts(x.parts))) return;
-      await save(true, x.key); swapCat = null; closeSheet(); viewToday();
+      const err = await save(true, x.key); swapCat = null; closeSheet(); viewToday();
+      if (err) return toast(`${x.name} erfasst. ${err}`, 6000);
       toast(`Guter Tausch: ${x.name} erfasst. +15 XP 💪`); celebrate(pendingCelebrations());
     };
     if (swapCat) showFoods();
@@ -1610,8 +1613,14 @@ function openSOS() {
       if (!left) { clearInterval(timer); vibrate([100, 50, 100]); $("#sos-tip", root).textContent = "Zehn Minuten geschafft – die Welle ist vorbei. Wie geht's dir jetzt?"; }
     }, 1000);
     sheetCleanup = () => clearInterval(timer);
-    $("#sos-ok", root).onclick = async () => { await save(true); swapCat = null; closeSheet(); viewToday(); toast("Durchgehalten · +15 XP 💪"); celebrate(pendingCelebrations()); };
-    $("#sos-ate", root).onclick = async () => { await save(false); closeSheet(); viewToday(); toast("Kein Drama. Trag's ein, dann bleibt die Übersicht ehrlich."); openAdd("snack", food ? food.search : ""); };
+    $("#sos-ok", root).onclick = async () => {
+      const err = await save(true); if (err) return toast(err, 6000);      // Blatt bleibt offen, noch einmal tippen geht
+      swapCat = null; closeSheet(); viewToday(); toast("Durchgehalten · +15 XP 💪"); celebrate(pendingCelebrations());
+    };
+    $("#sos-ate", root).onclick = async () => {
+      const err = await save(false); closeSheet(); viewToday();
+      toast(err || "Kein Drama. Trag's ein, dann bleibt die Übersicht ehrlich.", err ? 6000 : 2600); openAdd("snack", food ? food.search : "");
+    };
   });
 }
 

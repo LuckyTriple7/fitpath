@@ -15,10 +15,8 @@ Doku: [README.md](README.md)
 - Wochenrückblick als Obsidian-Notiz.
 
 ### Erfassen-Blatt nach der Design-Kritik (31.12.2026)
-Paket 1 (falsche und doppelte Daten), 2 (Suche), 3 (Offline und Fehler), 4 (Blatt und Bedienung), 5 (Tempo) und 6 (Lesbarkeit und Feinschliff) sind erledigt. Übrig:
-- Ring auf Heute: „verbraucht“ ist kleiner als 12 px, im Stil „Sachlich“ rund 9 px.
+Paket 1 (falsche und doppelte Daten), 2 (Suche), 3 (Offline und Fehler), 4 (Blatt und Bedienung), 5 (Tempo) und 6 (Lesbarkeit und Feinschliff) sind erledigt.
 - Bewusst nicht: eigenes Datumsfeld. Das des Browsers folgt seiner Sprache, hat dafür den gewohnten Kalender.
-- Nebenbei gefunden: Heißhunger-SOS meldet offline „+15 XP“, obwohl nichts gespeichert wurde.
 
 ### Aus dem Vergleich mit anderen Apps (20.11.2026)
 Verglichen mit WW, Yazio, MyFitnessPal, Lose It!, FDDB, Noom, MacroFactor. Grob nach Nutzen sortiert.

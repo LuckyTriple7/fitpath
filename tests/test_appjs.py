@@ -14,7 +14,7 @@ const any = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive 
   set: () => true, apply: () => any, construct: () => any });
 const ctx = vm.createContext({ document: any, window: any, navigator: { onLine: true }, localStorage: { getItem: () => null, setItem() {} },
   location: { hash: "" }, history: any, addEventListener() {}, fetch: () => new Promise(() => {}), setTimeout() {}, setInterval() {},
-  clearTimeout() {}, requestAnimationFrame() {}, matchMedia: () => any, AbortSignal, MutationObserver: any, ResizeObserver: any, crypto, console });
+  clearTimeout() {}, clearInterval() {}, requestAnimationFrame() {}, matchMedia: () => any, AbortSignal, MutationObserver: any, ResizeObserver: any, crypto, console });
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
 Promise.resolve(vm.runInContext(process.argv[2], ctx)).then(r => { console.log(JSON.stringify(r)); process.exit(0); });
 """
@@ -265,3 +265,17 @@ def test_list_shows_the_usual_portion_instead_of_100_g():
     assert ">normal</div>" in food_list({"source": "eatout", "portions": [{"name": "klein", "g": 200}, {"name": "normal", "g": 300}]})
     assert ">20 g</div>" in food_list({**butter, "last_grams": 20})              # zuletzt gegessene Menge geht vor
     assert 'class="dot' not in row
+
+
+def test_craving_reports_xp_only_when_saved():
+    got = js("(async () => {" + SHEET + """
+      const make = document.createElement; document.createElement = () => ({ ...make(), querySelector: q => q === "h2" ? null : els[q] ??= el() });
+      S = { settings: {} }; swapCat = []; viewToday = () => {}; celebrate = () => {}; pendingCelebrations = () => []; ringSvg = () => "";
+      let ok = false, shown = ""; toast = m => { shown = m; }; const ids = [];
+      api = async (p, o) => { if (p === "/api/swaps") return []; ids.push(o.body.id); if (!ok) throw new NetError(); return S; };
+      openSOS(); const out = [];
+      await $("#sos-ok").onclick(); out.push(shown, sheet.hidden);
+      ok = true; await $("#sos-ok").onclick(); out.push(shown, sheet.hidden, ids[0] === ids[1]);
+      return out;
+    })()""")
+    assert got == ["Heißhunger nicht gespeichert: Keine Verbindung zum Server", False, "Durchgehalten · +15 XP 💪", True, True]
