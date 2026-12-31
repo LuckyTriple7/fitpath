@@ -202,8 +202,11 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .list li.prop > .val { min-width: 3.2rem; }
 .list li.prop > select, .list li.prop > .full { flex: 1 0 100%; min-width: 0; }
 .list li.prop > select { max-width: 100%; min-height: 36px; padding: 4px 8px; font-size: .9rem; text-overflow: ellipsis; }
-.list li.tap { cursor: pointer; }
-.list li.tap:active { background: var(--card-2); }
+.list li.tap { padding: 0; }
+.list li.tap > button:first-child { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; padding: 8px 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.list li.tap > button:first-child:active { background: var(--card-2); }
+.list li.tap > button:first-child:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* Ampel */
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; flex: none; }
@@ -270,14 +273,20 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .sheet { position: fixed; inset: 0; z-index: 20; }
 .sheet-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); }
 .sheet-panel {
-  position: absolute; left: 0; right: 0; bottom: 0; max-height: 94dvh; overflow: auto;
-  background: var(--card); border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0; padding: 8px 16px calc(20px + var(--safe-b));
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 94dvh; overflow: hidden; display: flex; flex-direction: column;
+  background: var(--card); border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0;
   max-width: 720px; margin: 0 auto; animation: up .2s ease-out;
 }
 .sheet-panel.tall { height: 94dvh; }
-.sheet-grip { width: 44px; height: 5px; border-radius: var(--r-pill); background: var(--line); margin: 4px auto 12px; }
+.sheet-panel:focus, .view:focus { outline: none; }          /* nur Startpunkt für Tastatur und Vorlesen */
+.sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 0 16px; }
+.sheet-head .linkbtn { min-height: 44px; text-decoration: none; font-weight: 500; }
+#sheet-title { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.sheet-x { margin-left: auto; flex: none; background: none; border: 0; color: var(--muted); }
+#sheet-body { overflow: auto; overscroll-behavior: contain; padding: 0 16px calc(20px + var(--safe-b)); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
-.sheet-search { position: sticky; top: -8px; background: var(--card); padding: 4px 0 8px; z-index: 2; }
+.sheet-search { position: sticky; top: 0; background: var(--card); padding: 4px 0 8px; z-index: 2; }
 
 .toast-action { flex: none; border: 0; background: var(--accent); color: var(--accent-ink); border-radius: var(--r-pill); padding: 4px 12px; font-weight: 600; cursor: pointer; }
 .toast {

@@ -172,3 +172,57 @@ def test_offline_after_midnight_starts_a_new_day():
       return [roll("2026-01-07T12:00:00"), roll("2026-01-08T07:00:00"), roll("2026-01-12T07:00:00")];""")
     assert got == [["2026-01-07", "2026-01-07", 1, 10, 5, "2026-01-05", 1], ["2026-01-08", "2026-01-08", 0, 30, 5, "2026-01-05", 1],
                    ["2026-01-12", "2026-01-12", 0, 30, 0, "2026-01-12", 0]]
+
+
+# Kleine Attrappe für das Blatt: Elemente nach Selektor, dazu ein Verlauf, dessen back() wie die Zurück-Taste wirkt
+SHEET = """
+  const el = () => ({ hidden: false, style: {}, attributes: [], scrollTop: 0, classList: { toggle() {}, contains: () => true }, setAttribute() {},
+    focus() { document.activeElement = this; }, replaceChildren(r) { this.firstElementChild = r; }, querySelector: () => null, querySelectorAll: () => [] });
+  const els = {}; document = { createElement: el, body: el(), activeElement: null, querySelectorAll: () => [], querySelector: q => els[q] ??= el() };
+  const sheet = $("#sheet"), body = $("#sheet-body"), back = $("#sheet-back"); sheet.hidden = true;
+  const stack = [null]; let asked = 0, answer = true; confirm = () => { asked++; return answer; };
+  history = { get state() { return stack.at(-1); }, pushState: s => stack.push(s), replaceState: s => { stack[stack.length - 1] = s; },
+    back() { stack.pop(); goneBack(stack.at(-1)); } };
+  let reloads = 0;
+  const search = () => { openSheet("Suche", root => { root.name = "suche"; keepSheet("Zurück zur Suche", () => reloads++); }, true); body.scrollTop = 300; };
+  const at = () => [sheet.hidden ? "zu" : body.firstElementChild.innerHTML, !back.hidden, stack.length];
+"""
+
+
+def sheet(body: str):
+    return js("(() => {" + SHEET + body + "})()")
+
+
+def test_back_returns_to_the_same_search_then_closes():
+    got = sheet("""search(); const first = body.firstElementChild, out = [at()];
+      openSheet("Menge"); out.push(at(), back.textContent);
+      openSheet("Menge neu"); out.push(at());                        // z. B. nach „Portion merken“: weiter ein Schritt zurück
+      history.back(); out.push(at(), body.firstElementChild === first, body.scrollTop, reloads);
+      openSheet("Menge 2"); out.push(at()); history.back(); history.back(); out.push(at());
+      return out;""")
+    assert got == [["Suche", False, 2], ["Menge", True, 3], "‹ Zurück zur Suche", ["Menge neu", True, 3],
+                   ["Suche", False, 2], True, 300, 1, ["Menge 2", True, 3], ["zu", False, 1]]
+
+
+def test_closed_sheets_leave_no_empty_back_steps():
+    assert sheet("""search(); openSheet("Menge"); closeSheet(); const out = [at()[0]];
+      history.back(); out.push(at());                                               // gespeichert, dann Zurück: gleich die Seite davor
+      openSheet("Liste"); sheetReturn = () => ({ text: "Liste", go() {} }); openSheet("Formular");
+      sheetReturn = sheetBack = null; openSheet("Liste"); out.push(at()); history.back(); out.push(at()); return out;""") == [
+        "zu", ["zu", True, 1], ["Liste", False, 3], ["zu", False, 1]]
+
+
+def test_changed_form_asks_before_it_closes():
+    got = sheet("""openSheet("Formular", null, false, true); const root = body.firstElementChild, out = [];
+      root.isConnected = true; touched(root); answer = false; history.back(); out.push(at(), asked);
+      answer = true; history.back(); out.push(at(), asked);
+      search(); openSheet("Formular", null, false, true); body.firstElementChild.isConnected = true; touched(body.firstElementChild);
+      answer = false; history.back(); out.push(at(), asked);
+      closeSheet(); openSheet("Neu"); history.back(); out.push(asked);                // gespeichert: keine Rückfrage, auch später nicht
+      return out;""")
+    assert got == [["Formular", False, 2], 1, ["zu", False, 1], 2, ["Formular", True, 3], 3, 3]
+
+
+def test_rows_are_real_buttons():
+    row = food_list({})
+    assert '<li class="tap"><button type="button" data-food="1">' in row and row.count("<button") == row.count("</button>") == 1

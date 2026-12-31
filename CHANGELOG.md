@@ -6,6 +6,19 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- „‹ Zurück zur Suche“ nach dem Antippen eines Lebensmittels, auch mit der Zurück-Taste: Suchwort, Treffer und Position bleiben. Ebenso zurück zu „Eigene Sachen“ und zum Einkauf.
+- Jedes Blatt hat oben ein ✕ und schließt mit Escape.
+- Rückfrage „Eingaben verwerfen?“, wenn ein geändertes Formular oder KI-Vorschläge durch Danebentippen, ✕ oder Zurück verloren gingen.
+- Hinweis „Menge zwischen 1 und 5000 g eingeben“, wenn „Erfassen“ gesperrt ist, und am 0-Punkte-Schalter „Gilt ab jetzt immer für dieses Lebensmittel“.
+
+### Geändert
+- Bedienung mit Tastatur und Vorlesen (TalkBack): Zeilen in Listen sind echte Knöpfe, die Seite hinter einem offenen Blatt ist gesperrt, nach dem Schließen geht es an der alten Stelle weiter. Suchfeld, Menge, −/+, Stern und gewählte Chips sind beschriftet, Meldungen werden vorgelesen.
+
+### Behoben
+- Ein neues Blatt begann manchmal mittendrin statt oben.
+- Nach dem Übernehmen eines Rezepts per Link reagierte das alte Blatt im Hintergrund weiter auf Eingaben.
+
 ## [0.41.0] – 2026-12-31
 
 ### Hinzugefügt

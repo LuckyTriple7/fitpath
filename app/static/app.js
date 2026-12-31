@@ -124,6 +124,7 @@ function toast(msg, ms = 2600, actions = null) {
   t.textContent = "";
   const span = document.createElement("span"); span.textContent = msg; t.appendChild(span);
   t.hidden = false;
+  $("#say").textContent = msg;             // immer sichtbar für Vorlesen, #toast ist zwischendurch ausgeblendet
   for (const a of [].concat(actions || [])) {
     const b = document.createElement("button");
     b.className = "toast-action"; b.textContent = a.label;
@@ -297,36 +298,103 @@ async function deleteEntry(id) {
 
 /* ---------- Sheet ---------- */
 
-/* Android-Zurück-Taste schließt offene Dialoge */
-function openSheet(html, onMount, tall = false) {
-  const wasOpen = !$("#sheet").hidden;
+/* Ein Blatt über der Seite. Zurück-Taste, Escape und „‹ Zurück“ gehen einen Schritt zurück, ✕ und Danebentippen schließen
+   ganz. ask: nachfragen, wenn dabei Eingaben verloren gehen. */
+let sheetReturn = null;   // vom offenen Blatt gesetzt: () => {text, go}, dann kommen Folgeblätter hierher zurück
+let sheetBack = null;     // {text, go} des offenen Folgeblatts
+let sheetAsk = false, sheetDirty = false, opener = null;
+
+function openSheet(html, onMount, tall = false, ask = false) {
+  const wasOpen = !$("#sheet").hidden, panel = $(".sheet-panel"), body = $("#sheet-body");
+  const root = document.createElement("div");         // je Blatt ein eigener Behälter, alte Handler enden mit ihm
+  if (wasOpen) sheetBack = sheetReturn ? sheetReturn() : sheetBack;
+  else opener = refOf(document.activeElement);
+  sheetReturn = null; sheetAsk = ask; sheetDirty = false;
   if (sheetCleanup) { sheetCleanup(); sheetCleanup = null; }
-  $("#sheet-body").innerHTML = html;
-  $(".sheet-panel").classList.toggle("tall", tall);
+  root.innerHTML = html;
+  body.replaceChildren(root);
+  panel.classList.toggle("tall", tall);
+  $("#sheet-back").hidden = !sheetBack;
+  $("#sheet-back").textContent = sheetBack ? `‹ ${sheetBack.text}` : "";
   $("#sheet").hidden = false;
   document.body.style.overflow = "hidden";
+  $$(".topbar, #view, #tabbar").forEach(el => (el.inert = true));       // Fokus und Vorlesen bleiben im Blatt
   if (!wasOpen) history.pushState({ fpSheet: 1 }, "");
-  onMount && onMount($("#sheet-body"));
+  else if (sheetBack && !(history.state || {}).fpBack) history.pushState({ fpSheet: 1, fpBack: 1 }, "");
+  body.scrollTop = 0;
+  const h = $("h2", root), title = h ? h.textContent.trim() : "Dialog", inHead = h && !sheetBack && h === root.firstElementChild;
+  panel.setAttribute("aria-label", title);
+  $("#sheet-title").textContent = inHead ? title : "";       // Titel neben ✕, mit „‹ Zurück“ ist dort kein Platz
+  if (inHead) h.remove();
+  panel.focus({ preventScroll: true });
+  onMount && onMount(root);
+}
+// Dieses Blatt aufheben: Von Folgeblättern kommt man mit Suchwort, Liste und Position hierher zurück
+function keepSheet(text, onBack) {
+  sheetReturn = () => {
+    const body = $("#sheet-body"), root = body.firstElementChild, top = body.scrollTop, focus = document.activeElement;
+    const title = $("#sheet-title").textContent, tall = $(".sheet-panel").classList.contains("tall");
+    return { text, go: () => {
+      openSheet(`<h2>${esc(title)}</h2>`, null, tall);
+      body.replaceChildren(root);
+      body.scrollTop = top;
+      focus.focus({ preventScroll: true });
+      keepSheet(text, onBack);
+      onBack();
+    } };
+  };
+}
+// Merkt sich ein Element so, dass es nach dem Neuzeichnen von Heute wiederzufinden ist
+function refOf(el) {
+  if (!el || el === document.body) return null;
+  const a = [...el.attributes].find(x => x.name.startsWith("data-"));
+  return el.id ? `#${CSS.escape(el.id)}` : a ? `[${a.name}="${CSS.escape(a.value)}"]` : null;
 }
 function hideSheet() {
   if (sheetCleanup) { sheetCleanup(); sheetCleanup = null; }
   $("#sheet").hidden = true;
+  sheetReturn = sheetBack = null; sheetDirty = false;
   document.body.style.overflow = "";
+  $$(".topbar, #view, #tabbar").forEach(el => (el.inert = false));
+  requestAnimationFrame(() => { if ($("#sheet").hidden) ((opener && $(opener)) || view).focus({ preventScroll: true }); });
 }
 function closeSheet() {
   hideSheet();
   if (history.state && history.state.fpSheet) history.replaceState({ fpDone: 1 }, "");
 }
-window.addEventListener("popstate", e => {
-  if (!$("#sheet").hidden) { hideSheet(); return; }
-  if (e.state && e.state.fpDone) history.back();
+const touched = root => { if (root.isConnected) sheetDirty = true; };       // geändert ohne Tippen, z. B. von der KI ausgefüllt
+const mayLeave = () => !sheetDirty || confirm("Eingaben verwerfen?");
+function stepBack() {
+  const b = sheetBack;
+  if (!b) return hideSheet();
+  sheetBack = sheetReturn = null;
+  b.go();
+}
+function goneBack(state) {
+  if (!$("#sheet").hidden) {
+    if (!mayLeave()) return history.pushState({ fpSheet: 1, fpBack: sheetBack ? 1 : 0 }, "");     // bleibt offen: den Schritt wieder anlegen
+    stepBack();
+  }
+  if ($("#sheet").hidden && state && (state.fpDone || state.fpSheet)) history.back();       // Reste geschlossener Blätter überspringen
+}
+window.addEventListener("popstate", e => goneBack(e.state));
+$("#sheet").addEventListener("click", e => { if (e.target.closest("[data-close]") && mayLeave()) closeSheet(); });
+$("#sheet-back").onclick = () => history.back();
+$("#sheet-body").addEventListener("input", e => { if (sheetAsk && e.target.type !== "search") sheetDirty = true; });
+$("#sheet-body").addEventListener("click", e => { if (sheetAsk && e.target.closest(".chip, .stepper button, [data-rm]")) sheetDirty = true; });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || $("#sheet").hidden || (e.target.type === "search" && e.target.value)) return;   // leert erst das Suchfeld
+  e.preventDefault();
+  if (sheetBack) history.back(); else if (mayLeave()) closeSheet();
 });
-$("#sheet").addEventListener("click", e => { if (e.target.closest("[data-close]")) closeSheet(); });
+
+// Antippbare Zeile: echter Knopf, damit Tastatur und Vorlesen sie erreichen; extra: weiterer Knopf daneben
+const tapRow = (attrs, inner, extra = "") => `<li class="tap"><button type="button" ${attrs}>${inner}</button>${extra}</li>`;
 
 // Chips bleiben einzeilig (fit, Schrift verkleinert fitChips); "scroll" wischt seitlich, "wrap" bricht bei langen Listen um
 function chipGroup(name, items, selected, multi = false, cls = "") {
   if (!/\b(scroll|wrap)\b/.test(cls)) cls += " fit";
-  return `<div class="chips ${cls}" data-group="${name}" data-multi="${multi ? 1 : 0}">` + items.map(([val, label]) =>
+  return `<div class="chips ${cls}" data-group="${name}" data-multi="${multi ? 1 : 0}" role="group"${/meal$/.test(name) ? ` aria-label="Mahlzeit"` : ""}>` + items.map(([val, label]) =>
     `<button type="button" class="chip${(multi ? (selected || []).map(String).includes(String(val)) : String(selected) === String(val)) ? " on" : ""}" data-val="${esc(val)}">${label}</button>`
   ).join("") + "</div>";
 }
@@ -779,7 +847,7 @@ function openCopy(meal) {
     };
     const load = async () => {
       const my = ++seq;
-      $$('[data-group="cpd"] .chip', root).forEach(c => c.classList.toggle("on", c.dataset.val === from));
+      $$('[data-group="cpd"] .chip', root).forEach(c => c.classList.toggle("on", c.dataset.val === from)); queueFit();
       if (!cache[from]) {
         items = null; draw();
         try { cache[from] = (await api(`/api/log?day=${from}`)).entries; }
@@ -912,7 +980,7 @@ function openTemplateEdit(t, done = null) {
       if (done) done(); else { closeSheet(); viewToday(); }
     });
     draw();
-  });
+  }, false, true);
 }
 
 async function deleteTemplate(t) {
@@ -933,9 +1001,9 @@ function mealHtml(key, label, icon) {
       ${canCopy ? `<button class="btn icon small-icon" data-copy="${key}" aria-label="${label} von einem anderen Tag übernehmen" title="Von einem anderen Tag übernehmen">↺</button>` : ""}
       ${list.length ? `<button class="btn icon small-icon" data-keep="${key}" aria-label="${label} als Mahlzeit merken" title="Als Mahlzeit merken">☆</button>` : ""}
       <button class="btn icon small-icon" data-add="${key}" aria-label="${label} erfassen">+</button></div></div>
-    ${list.length ? `<ul class="list">${list.map(e => `<li class="tap" data-entry="${esc(e.id)}"><span class="dot ${e.ampel}"></span>
+    ${list.length ? `<ul class="list">${list.map(e => tapRow(`data-entry="${esc(e.id)}"`, `<span class="dot ${e.ampel}"></span>
       <div class="bd"><b>${esc(e.name)}</b><div class="meta">${e.portion ? esc(e.portion) + " · " : ""}${withCU(`${fmtG(e.grams)}${isPoints() ? ` · ${Math.round(e.kcal || 0)} kcal` : ""}`, e.carbs)}${e.pending ? ` <span class="pill warn">wartet</span>` : ""}</div></div>
-      <span class="val">${fmtValZero(e.zero, e.points, e.kcal || 0)}</span></li>`).join("")}</ul>`
+      <span class="val">${fmtValZero(e.zero, e.points, e.kcal || 0)}</span>`)).join("")}</ul>`
       : prevHtml(key)}
     ${tpls.length ? `<div class="chips scroll" style="margin-top:8px">${tpls.map(t => `<button class="chip" data-tpl="${esc(t.id)}" data-meal="${key}">⭐ ${esc(t.name)} · ${fmtVal(t.points, t.kcal)}</button>`).join("")}</div>` : ""}</div>`;
 }
@@ -1138,9 +1206,9 @@ function activityHtml() {
     <small>${a && a.act_points ? `+${isPoints() ? a.act_points + " P" : a.act_kcal + " kcal"}` : `Ziel ${num.format(goal)}`}</small></div>
     <div class="progress${steps >= goal ? " good" : ""}"><i style="width:${Math.min(steps / goal, 1) * 100}%"></i></div>
     <small>${esc(src)}</small>
-    ${ws.length ? `<ul class="list mt">${ws.map(w => `<li class="tap" data-workout="${esc(w.id)}"><span style="font-size:1.4rem">${w.icon}</span>
+    ${ws.length ? `<ul class="list mt">${ws.map(w => tapRow(`data-workout="${esc(w.id)}"`, `<span style="font-size:1.4rem">${w.icon}</span>
       <div class="bd"><b>${esc(w.name)}</b><div class="meta">${fmtMin(w.minutes)} · ${esc(w.intensity)}${w.source === "hc" ? " · ⌚ Uhr" : ""}</div></div>
-      <span class="val">${workoutVal(w)}</span></li>`).join("")}</ul>` : ""}
+      <span class="val">${workoutVal(w)}</span>`)).join("")}</ul>` : ""}
     ${a && a.train_capped ? `<p class="note">Tagesgrenze von ${S.training.max_points_day} Trainingspunkten erreicht.</p>` : ""}
     <button class="btn small block mt" id="train-add">+ Training</button></div>`;
 }
@@ -1448,8 +1516,8 @@ function swapCard(c) {
       : `Du hast heute noch ${left} ${unit} – das wären ${cost - Math.max(left, 0)} ${unit} drüber (geht aus der Wochenreserve).`;
   }
   return `<div class="card" style="border-color:var(--accent)"><small class="muted">Lieber so – Lust auf ${esc(c.label)}</small>
-    <ul class="list">${c.swaps.map(x => `<li class="tap" data-swap="${esc(x.key)}"><div class="bd"><b>${esc(x.name)}</b>
-      <div class="meta">${esc(x.tip)}${x.uses ? ` · ${x.uses}× gewählt` : ""}</div></div><span class="val">${swapVal(x)}</span></li>`).join("")}</ul>
+    <ul class="list">${c.swaps.map(x => tapRow(`data-swap="${esc(x.key)}"`, `<div class="bd"><b>${esc(x.name)}</b>
+      <div class="meta">${esc(x.tip)}${x.uses ? ` · ${x.uses}× gewählt` : ""}</div></div><span class="val">${swapVal(x)}</span>`)).join("")}</ul>
     <p class="note">Tippen = als Snack erfassen und Heißhunger als überstanden zählen.</p>
     ${t ? `<div class="spread mt"><div><b>Oder bewusst genießen:</b> ${esc(t.name)} = ${swapVal(t)}<div class="note">${hint}</div></div></div>
       <button class="btn block mt" id="sos-treat">🍫 Bewusst genießen und erfassen</button>` : ""}</div>`;
@@ -1617,9 +1685,9 @@ const failBox = e => `<div class="empty">${esc(e.message)}<br><button class="btn
 function openAdd(meal, query = "") {
   let timer = null, seq = 0;
   if (listsOld) lists = null;
-  openSheet(`<div class="sheet-search">
+  openSheet(`<h2>Lebensmittel erfassen</h2><div class="sheet-search">
       ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal)}
-      <div class="row nowrap" style="margin-top:8px"><input type="search" id="q" class="grow" placeholder="Lebensmittel suchen …" autocomplete="off" enterkeyhint="search">
+      <div class="row nowrap" style="margin-top:8px"><input type="search" id="q" class="grow" aria-label="Lebensmittel suchen" placeholder="Lebensmittel suchen …" autocomplete="off" enterkeyhint="search">
         ${S.ai ? `<button class="btn icon" id="ai-text" aria-label="Per Text erfassen">✨</button>` : ""}
         <button class="btn icon" id="scan" aria-label="Barcode scannen">📷</button></div>
       ${S.ai && S.settings.ai_photo ? `<button class="btn small block" id="ai-photo" style="margin-top:8px">🍽️ Essen fotografieren, KI schätzt</button>` : ""}
@@ -1657,9 +1725,9 @@ function openAdd(meal, query = "") {
       if (addTab === "eatout") { res.innerHTML = eatoutList(items); return; }
       if (addTab === "meals") {
         const t = S.templates || [];
-        res.innerHTML = t.length ? `<ul class="list">${t.map(x => `<li class="tap" data-tpl-open="${esc(x.id)}"><span style="font-size:1.3rem">⭐</span>
+        res.innerHTML = t.length ? `<ul class="list">${t.map(x => tapRow(`data-tpl-open="${esc(x.id)}"`, `<span style="font-size:1.3rem">⭐</span>
           <div class="bd"><b>${esc(x.name)}</b><div class="meta">${esc(x.items.map(i => shortName(i.name)).join(", "))}</div></div>
-          <span class="val">${fmtVal(x.points, x.kcal)}</span></li>`).join("")}</ul>`
+          <span class="val">${fmtVal(x.points, x.kcal)}</span>`)).join("")}</ul>`
           : `<div class="empty">Noch keine Mahlzeiten gemerkt. Auf Heute bei einer Mahlzeit mit Einträgen auf ☆ tippen.</div>`;
         return;
       }
@@ -1706,6 +1774,7 @@ function openAdd(meal, query = "") {
     $("#recipe", root).onclick = () => openRecipe(null, curMeal());
     $("#custom", root).onclick = () => openCustom({ name: q.value.trim() }, curMeal());
     if (query) { q.value = query; runSearch(); } else showLists();
+    keepSheet("Zurück zur Suche", () => { if (!lists) runSearch(); });       // lists fehlt: inzwischen etwas geändert
     setTimeout(() => q.focus(), 250);
   }, true);
 }
@@ -1717,17 +1786,17 @@ function eatoutList(items) {
   let html = "", group = null;
   for (const f of items) {
     if (f.group !== group) { if (group !== null) html += "</ul>"; group = f.group; html += `<h3 class="muted" style="margin:12px 0 4px">${esc(group)}</h3><ul class="list">`; }
-    html += `<li class="tap" data-food="${f.id}"><span class="dot ${f.ampel}"></span>
+    html += tapRow(`data-food="${f.id}"`, `<span class="dot ${f.ampel}"></span>
       <div class="bd"><b>${f.fav ? "★ " : ""}${esc(f.name)}</b><div class="meta">normal ${num.format(f.normal_g)} g · ${num.format(f.normal_kcal)} kcal</div></div>
-      <span class="val">${P ? `${f.normal_points} P` : `${num.format(f.normal_kcal)} kcal`}</span></li>`;
+      <span class="val">${P ? `${f.normal_points} P` : `${num.format(f.normal_kcal)} kcal`}</span>`);
   }
   return html + `</ul><p class="note">Berechnet aus BLS-Bausteinen, echte Portionen schwanken stark.</p>`;
 }
 
 function foodList(items) {
-  return `<ul class="list">${items.map(f => `<li class="tap" ${f.id ? `data-food="${f.id}"` : `data-code="${esc(f.code)}"`}><span class="dot ${f.ampel}"></span>
+  return `<ul class="list">${items.map(f => tapRow(f.id ? `data-food="${f.id}"` : `data-code="${esc(f.code)}"`, `<span class="dot ${f.ampel}"></span>
     <div class="bd"><b>${f.fav ? "★ " : ""}${esc(f.name)}</b><div class="meta">${f.brand ? esc(f.brand) + " · " : ""}${Math.round(f.kcal || 0)} kcal/100 g${f.source === "off" && f.id ? " · 📦" : f.source === "custom" ? " · ✏️" : f.source === "recipe" ? " · 🍲 Gericht" : f.source === "eatout" ? " · 🍽️" : ""}</div></div>
-    <span class="val">${fmtValZero(f.zero, pointsFor(f, f.last_grams || 100), (f.kcal || 0) * (f.last_grams || 100) / 100)}<div class="meta" style="font-weight:400">${f.last_grams ? fmtG(f.last_grams) : "je 100 g"}</div></span></li>`).join("")}</ul>`;
+    <span class="val">${fmtValZero(f.zero, pointsFor(f, f.last_grams || 100), (f.kcal || 0) * (f.last_grams || 100) / 100)}<div class="meta" style="font-weight:400">${f.last_grams ? fmtG(f.last_grams) : "je 100 g"}</div></span>`)).join("")}</ul>`;
 }
 
 /* ---------- Erfassen: Menge ---------- */
@@ -1746,9 +1815,8 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
   const src = { bls: "BLS 4.0", off: "Open Food Facts", custom: "Eigenes", recipe: "Gericht", eatout: "🍽️ Auswärts" }[food.source] || "";
   const time0 = fmtClock(entry && entry.ts ? new Date(entry.ts) : new Date());   // Uhrzeit fürs Fasten
 
-  openSheet(`${back ? `<button class="linkbtn" id="back" style="margin-bottom:6px">‹ Zurück zum Einkauf</button>` : ""}
-    <div class="spread"><h2 style="margin:0">${esc(food.name)}</h2>
-      <button class="btn icon small-icon" id="fav" aria-label="Favorit">${food.fav ? "★" : "☆"}</button></div>
+  openSheet(`<div class="spread"><h2 style="margin:0">${esc(food.name)}</h2>
+      <button class="btn icon small-icon" id="fav" aria-label="Favorit" aria-pressed="${!!food.fav}">${food.fav ? "★" : "☆"}</button></div>
     <div class="row" style="margin-top:4px"><span class="pill">${esc(src)}</span>${food.brand ? `<span class="pill">${esc(food.brand)}</span>` : ""}
       <span class="pill"><span class="dot ${food.ampel}"></span>${AMPEL_LABEL[food.ampel]}</span>${food.zero ? `<span class="pill good">0 Punkte</span>` : ""}</div>
     <div class="amount-preview"><div class="big" id="pv"></div><small id="pv2"></small></div>
@@ -1756,9 +1824,10 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
     ${portions.length ? `<div class="chips" id="portions">${portions.map((p, i) => `<button class="chip" data-p="${i}">${esc(p.name)}</button>`).join("")}
       <button class="chip" data-p="g">Gramm</button></div>` : ""}
     <div class="row nowrap mt">
-      <div class="stepper" id="stepper" ${portion ? "" : "hidden"}><button class="btn icon small-icon" id="minus">−</button><b id="cnt">${num1.format(count)}</b><button class="btn icon small-icon" id="plus">+</button></div>
-      <label class="grow" style="display:block">${decField('class="big" id="grams"', numIn.format(grams))}</label>
+      <div class="stepper" id="stepper" ${portion ? "" : "hidden"}><button class="btn icon small-icon" id="minus" aria-label="Eine halbe Portion weniger">−</button><b id="cnt" role="status">${num1.format(count)}</b><button class="btn icon small-icon" id="plus" aria-label="Eine halbe Portion mehr">+</button></div>
+      <label class="grow" style="display:block">${decField('class="big" id="grams" aria-label="Menge in Gramm" aria-describedby="g-bad"', numIn.format(grams))}</label>
       <span class="muted">g</span></div>
+    <p class="note" id="g-bad" role="status"></p>
     ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), start ? start.meal : meal, false, "mt")}
     ${entry || S.fasting ? `<div class="grid2 mt">${entry ? `<label class="f"><span>Tag</span><input type="date" id="e-day" value="${start.day}" max="${S.today}"></label>` : ""}
       ${S.fasting ? `<label class="f"><span>Uhrzeit</span>${timeField("e-time", (draft && draft.time) || time0)}</label>` : ""}</div>` : ""}
@@ -1767,8 +1836,8 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
     <div class="row nowrap mt">${entry ? `<button class="btn danger" id="del">Löschen</button><button class="btn" id="dup">Kopieren</button>` : ""}<button class="btn primary grow" id="save">${entry ? "Speichern" : "Erfassen"}</button></div>
     ${entry ? `<p class="note">Mahlzeit oder Tag ändern verschiebt den Eintrag.</p>` : ""}
     <details class="more mt"><summary>Mehr zu diesem Lebensmittel</summary>
-      <label class="switch"><span>Zählt 0 Punkte</span><input type="checkbox" id="zero" ${food.zero ? "checked" : ""}></label>
-      <div class="row nowrap"><input type="text" id="pname" placeholder="Eigene Portion, z. B. „Mein Becher“" class="grow"><button class="btn small" id="psave">Portion merken</button></div>
+      <label class="switch"><span>Zählt 0 Punkte<br><small class="muted">Gilt ab jetzt immer für dieses Lebensmittel</small></span><input type="checkbox" id="zero" ${food.zero ? "checked" : ""}></label>
+      <div class="row nowrap"><input type="text" id="pname" aria-label="Name der eigenen Portion" placeholder="Eigene Portion, z. B. „Mein Becher“" class="grow"><button class="btn small" id="psave">Portion merken</button></div>
       ${food.source === "custom" || food.source === "off" ? `<button class="btn block mt" id="edit">Nährwerte bearbeiten</button>` : ""}
       ${food.source === "recipe" ? `<button class="btn block mt" id="edit-recipe">🍲 Gericht bearbeiten</button>` : ""}
       ${food.source === "eatout" ? `<div id="eatout-parts" class="mt"></div>` : ""}
@@ -1796,7 +1865,8 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
       $("#why", root).innerHTML = food.zero ? "0-Punkte-Lebensmittel: frisches Obst und Gemüse zählen nicht." :
         food.pts_100 != null ? "Gericht: Punkte aus den Zutaten, 0-Punkte-Zutaten (Gemüse, Obst) zählen nicht mit." :
         `So entstehen die Punkte: ${num1.format(n.kcal / F.kcal)} (kcal) + ${num1.format(n.satfat / F.satfat)} (ges. Fett) + ${num1.format(n.sugar / F.sugar)} (Zucker)${n.alcohol ? ` + ${num1.format(n.alcohol / F.alcohol)} (Alkohol)` : ""} − ${num1.format(n.protein / F.protein)} (Eiweiß) − ${num1.format(n.fiber / F.fiber)} (Ballaststoffe)`;
-      $("#save", root).disabled = !(grams > 0 && grams <= 5000);
+      const ok = grams > 0 && grams <= 5000;
+      $("#save", root).disabled = !ok; $("#g-bad", root).textContent = ok ? "" : "Menge zwischen 1 und 5000 g eingeben.";
     };
     const setPortion = (p, c = count) => {
       portion = p ? p.name : null; count = Math.min(Math.max(0.5, c), 50);   // halbe Schritte
@@ -1863,11 +1933,10 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
       closeSheet(); viewToday();
       toast("Gelöscht", 6000, [{ label: "Rückgängig", fn: async () => { await saveEntry({ ...entry, portion: entry.portion }); viewToday(); } }]);
     });
-    $("#back", root) && ($("#back", root).onclick = back);
     $("#fav", root).onclick = async () => {
       try { const f = await api(`/api/foods/${food.id}`, { method: "PUT", body: { fav: !food.fav } }); food.fav = f.fav; lists = null; }
       catch (err) { return toast(err.message); }
-      $("#fav", root).textContent = food.fav ? "★" : "☆"; toast(food.fav ? "Als Favorit gemerkt" : "Favorit entfernt");
+      $("#fav", root).textContent = food.fav ? "★" : "☆"; $("#fav", root).setAttribute("aria-pressed", !!food.fav); toast(food.fav ? "Als Favorit gemerkt" : "Favorit entfernt");
     };
     $("#zero", root).onchange = async ev => {
       try { const f = await api(`/api/foods/${food.id}`, { method: "PUT", body: { zero: ev.target.checked } }); food.zero = f.zero; update(); }
@@ -2001,7 +2070,7 @@ function openRecipe(rec, meal, done = null) {
         cache[f.id] = f;
       }
       const g = f.portions && f.portions[0] ? f.portions[0].g : 100;
-      items.push({ food_id: f.id, name: f.name, grams: g });
+      items.push({ food_id: f.id, name: f.name, grams: g }); touched(root);
       $("#r-q", root).value = ""; $("#r-hits", root).innerHTML = "";
       draw(); vibrate(20);
     };
@@ -2022,7 +2091,7 @@ function openRecipe(rec, meal, done = null) {
       lists = null; done ? done() : closeSheet(); toast(`Gericht ${r.result}`);
     });
     draw();
-  }, true);
+  }, true, true);
 }
 
 /* ---------- Rezept-Import per Link ---------- */
@@ -2105,7 +2174,7 @@ function openRecipeImport(prop, meal) {
       catch (err) { toast(err.message); }
     });
     draw();
-  }, true);
+  }, true, true);
 }
 
 /* ---------- Erfassen per Text (KI) ---------- */
@@ -2129,7 +2198,7 @@ function openTextEntry(meal, preset = "") {
     };
     $("#t-go", root).onclick = go;
     setTimeout(() => $("#t-text", root).focus(), 250);
-  }, true);
+  }, true, true);
 }
 
 /* ---------- Essen vom Foto (KI) ---------- */
@@ -2215,7 +2284,7 @@ function showProposals(root, d, meal) {
       ${d.spread ? `<small class="muted" id="t-range"></small>
       <div class="row nowrap mt"><button class="btn small grow" data-scale="0.9">Alles kleiner</button><button class="btn small grow" data-scale="1.1">Alles größer</button></div>` : ""}</div>
     <button class="btn primary block" id="t-save">Erfassen</button>`;
-  bindChips(out);
+  bindChips(out); touched(root);                  // Vorschläge kosten Zeit und eine KI-Anfrage: vor dem Verwerfen fragen
   const pick = i => d.items[i].candidates[+($(`[data-c="${i}"]`, out) || { value: 0 }).value];
   const grams = i => parseNum($(`[data-gr="${i}"]`, out).value) || 0;
   const refresh = () => {
@@ -2335,7 +2404,7 @@ function openCustom(food, meal, hint = "", done = null) {
       btn.disabled = true; btn.textContent = "⏳ KI liest die Packung …";
       try {
         const r = await api("/api/ai/label", { method: "POST", body: { images: [image] } });
-        const filled = [];
+        const filled = []; touched(root);
         for (const [k, l] of NUTR_FIELDS) {
           if (r[k] == null) continue;
           const i = $(`[data-n="${k}"]`, root); i.value = num2In.format(r[k]); i.classList.add("ai-filled"); filled.push(l.replace(/ \(.*/, ""));
@@ -2380,7 +2449,7 @@ function openCustom(food, meal, hint = "", done = null) {
       try { r = await api(`/api/foods/${food.id}`, { method: "DELETE" }); } catch (err) { return toast(err.message); }
       lists = null; done ? done() : closeSheet(); toast(`Lebensmittel ${r.result}`);
     });
-  });
+  }, false, true);
 }
 
 /* ---------- Barcode ---------- */
@@ -2582,15 +2651,15 @@ function shopRow(it) {
   const amount = (g, label) => g ? `${label} ${num.format(g)}&nbsp;g&nbsp;= <strong>${P ? pointsFor(it.food, g) + " P" : Math.round(it.food.kcal * g / 100) + " kcal"}</strong>` : "";
   if (it.status === "found") {
     const f = it.food, extra = [amount(f.serving_g, "Portion"), f.package_g && f.package_g !== f.serving_g ? amount(f.package_g, "Packung") : ""].filter(Boolean).join(" · ");
-    return `<li class="tap" data-shop="${esc(it.code)}"><span class="dot ${f.ampel}"></span>
+    return tapRow(`data-shop="${esc(it.code)}"`, `<span class="dot ${f.ampel}"></span>
       <div class="bd"><b>${esc(f.name)}</b><div class="meta">${[f.brand ? esc(f.brand) : "", extra].filter(Boolean).join(" · ")}</div></div>
-      <span class="val">${fmtValZero(f.zero, f.points_100, f.kcal)}<div class="meta" style="font-weight:400">je 100 g</div></span></li>`;
+      <span class="val">${fmtValZero(f.zero, f.points_100, f.kcal)}<div class="meta" style="font-weight:400">je 100 g</div></span>`);
   }
   const txt = { loading: "wird gesucht …", queued: "kommt gleich …", unknown: "unbekannt – antippen zum Anlegen",
     offline: "nicht erreichbar – antippen für neuen Versuch", invalid: "Barcode ungültig" }[it.status];
-  return `<li class="tap" data-shop="${esc(it.code)}"><span class="dot" style="background:var(--card-2)"></span>
+  return tapRow(`data-shop="${esc(it.code)}"`, `<span class="dot" style="background:var(--card-2)"></span>
     <div class="bd"><b>${it.name ? esc(it.name) : esc(it.code)}</b><div class="meta">${txt}</div></div>
-    <span class="val muted">${it.status === "unknown" ? "?" : it.status === "loading" || it.status === "queued" ? "…" : "!"}</span></li>`;
+    <span class="val muted">${it.status === "unknown" ? "?" : it.status === "loading" || it.status === "queued" ? "…" : "!"}</span>`);
 }
 
 function openShop() {
@@ -2612,12 +2681,13 @@ function openShop() {
       const wait = Math.ceil((shop.waitUntil - Date.now()) / 1000), box = $("#shop-wait", root);
       box.hidden = !(wait > 0 && shop.queue.length);
       if (!box.hidden) box.innerHTML = `⏳ <b>Bitte kurz warten.</b> Open Food Facts erlaubt FitPath nur 10 Abfragen pro Minute. ${shop.queue.length} ${shop.queue.length === 1 ? "Produkt wird" : "Produkte werden"} in ${wait} s nachgeladen. Schon bekannte Produkte gehen sofort.`;
-      if (flash) { const li = $(`[data-shop="${CSS.escape(flash)}"]`, root); li && li.classList.add("flash"); }
+      if (flash) { const b = $(`[data-shop="${CSS.escape(flash)}"]`, root); b && b.parentNode.classList.add("flash"); }
     };
     const stop = () => { if (cam) cam.stop(); };
     sheetCleanup = () => { stop(); shop.render = null; };
     shop.render();
     const reopen = () => openShop();
+    sheetReturn = () => ({ text: "Zurück zum Einkauf", go: openShop });
     $("#shop-done", root).onclick = closeSheet;
     $("#shop-clear", root).onclick = () => { shop.items = []; shop.queue = []; shop.render(); };
     $("#shop-list", root).onclick = e => {
@@ -2892,8 +2962,8 @@ async function openOwn() {
     foods: own.filter(f => f.source === "custom"),
   };
   const tabs = [["recipes", "🍲 Gerichte"], ["meals", "⭐ Mahlzeiten"], ["foods", "✏️ Lebensmittel"]];
-  const row = (id, title, meta, val) => `<li class="tap" data-own="${esc(String(id))}"><div class="bd"><b>${esc(title)}</b><div class="meta">${meta}</div></div>
-    ${val ? `<span class="val">${val}</span>` : ""}<button class="btn icon small-icon" data-own-rm="${esc(String(id))}" aria-label="${esc(title)} löschen">🗑</button></li>`;
+  const row = (id, title, meta, val) => tapRow(`data-own="${esc(String(id))}"`, `<div class="bd"><b>${esc(title)}</b><div class="meta">${meta}</div></div>
+    ${val ? `<span class="val">${val}</span>` : ""}`, `<button class="btn icon small-icon" data-own-rm="${esc(String(id))}" aria-label="${esc(title)} löschen">🗑</button>`);
   const body = () => {
     const items = groups[ownTab];
     if (!items.length) return `<div class="empty">${{ recipes: "Noch keine Gerichte. Unten eins anlegen oder beim Erfassen per Rezept-Link übernehmen.",
@@ -2903,6 +2973,7 @@ async function openOwn() {
       ? row(x.id, x.name, esc(x.items.map(i => shortName(i.name)).join(", ")), fmtVal(x.points, x.kcal))
       : row(x.id, x.name, `${x.brand ? esc(x.brand) + " · " : ""}${Math.round(x.kcal || 0)} kcal/100 g`, "")).join("")}</ul>`;
   };
+  sheetReturn = sheetBack = null;                     // kommt aus Formularen hierher zurück, selbst hat es kein Zurück
   openSheet(`<h2>Eigene Sachen</h2>
     <div class="tabs" id="own-tabs">${tabs.map(([k, l]) => `<button data-t="${k}" class="${ownTab === k ? "on" : ""}">${l} (${groups[k].length})</button>`).join("")}</div>
     <div id="own-list">${body()}</div>
@@ -2912,11 +2983,12 @@ async function openOwn() {
       $$("#own-tabs [data-t]", root).forEach(b => b.classList.toggle("on", b.dataset.t === ownTab));
       $("#own-list", root).innerHTML = body();
     };
+    sheetReturn = () => ({ text: "Zurück zu Eigene Sachen", go: back });
     $("#own-tabs", root).onclick = e => { const b = e.target.closest("[data-t]"); if (b) { ownTab = b.dataset.t; draw(); } };
     $("#own-list", root).onclick = async e => {
       const rm = e.target.closest("[data-own-rm]"), li = e.target.closest("[data-own]");
-      if (!li) return;
-      const id = li.dataset.own;
+      if (!li && !rm) return;
+      const id = rm ? rm.dataset.ownRm : li.dataset.own;
       if (ownTab === "meals") {
         const t = groups.meals.find(x => x.id === id); if (!t) return;
         if (rm) { if (await deleteTemplate(t)) back(); return; }
@@ -3315,7 +3387,7 @@ function openGoals() {
       try { S = await api("/api/settings", { method: "PUT", body: goalsRead(root) }); } catch (e) { return toast(e.message); }
       closeSheet(); toast("Gespeichert"); viewMore();
     };
-  }, true);
+  }, true, true);
 }
 
 async function loadAiCosts() {
@@ -3572,11 +3644,14 @@ function iconize() {
   }
 }
 
+// Auswahl auch für Vorlesen: gewählte Chips und Reiter gelten als gedrückt
+const markPressed = () => $$("[data-group] .chip, #portions .chip, #sos-food .chip, .tabs button").forEach(b => b.setAttribute("aria-pressed", b.classList.contains("on")));
+
 let fitQueued = false;
 function queueFit() {
   if (fitQueued) return;
   fitQueued = true;
-  requestAnimationFrame(() => { fitQueued = false; iconize(); fitButtons(); });
+  requestAnimationFrame(() => { fitQueued = false; iconize(); fitButtons(); markPressed(); });
 }
 // Jede neu gezeichnete Ansicht oder jedes Blatt prüfen; fitButtons selbst ändert nur Attribute, löst also nichts erneut aus
 new MutationObserver(queueFit).observe(document.body, { childList: true, subtree: true });
