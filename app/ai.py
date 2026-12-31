@@ -306,7 +306,7 @@ def match_items(conn, parsed: dict) -> dict:
         except (TypeError, ValueError):
             grams = 100.0
         label = str(it.get("label") or search)[:80]
-        # „Brokkoli gekocht“ findet nichts (BLS: Broccoli), „Brokkoli“ schon
+        # Findet der Suchbegriff der KI nichts, dann mit der Bezeichnung des Nutzers
         hits = (foods.search(conn, search, 5) or foods.search(conn, label, 5)) if search else []
         # Genanntes Markenprodukt zuerst; sonst Marken nur, wenn die Datenbank die Bezeichnung nicht kennt.
         # Vor den eigenen Treffern stehen sie dann nur, wenn es keine gibt oder der beste bloß geschätzt ist.

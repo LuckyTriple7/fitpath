@@ -138,7 +138,8 @@ SYNONYMS = {
     "bier": ["pils", "export hell", "weizenbier"], "weizen": ["hefeweizen weizenbier"],
     "weizenbier": ["hefeweizen weizenbier"], "wein": ["rotwein trocken", "weisswein trocken"],
     "rotwein": ["rotwein trocken"], "weisswein": ["weisswein trocken"], "schnaps": ["obstbrand", "wodka"],
-    "joghurt": ["joghurt mild"],
+    "joghurt": ["joghurt mild"], "naturjoghurt": ["joghurt mild"], "joghurt natur": ["joghurt mild"],
+    "hartgekocht": ["gekocht"], "weichgekocht": ["gekocht"],
     # häufige Rezept-Zutaten
     "mehl": ["weizen mehl type 405"], "weizenmehl": ["weizen mehl type 405"], "zucker": ["zucker weiss"],
     "salz": ["speisesalz"], "butter": ["butter mild gesauert"], "sahne": ["schlagsahne"],
@@ -150,7 +151,10 @@ SYNONYM_BONUS = 25
 EXACT_BONUS = 15
 GROUP_PENALTY = {"V5": 12, "V6": 12, "U2": 12, "U4": 12, "U6": 12, "U8": 12, "R4": 8, "R5": 8}
 _UML = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss", "é": "e", "è": "e"})
-_cache = {"sig": None, "rows": []}
+_cache = {"sig": None, "rows": [], "vocab": set()}
+# Menge vor dem Namen („2 Eier“, „3 Scheiben Brot“); „1,5 % Milch“ bleibt, das ist der Fettgehalt
+AMOUNT = re.compile(r"^\d+(?:[.,]\d+)?(?:\s*(?:x|g|gramm|kg|ml|l|el|tl|stuck|stk|scheiben?|becher|glas|glaser|tassen?|"
+                    r"portion(?:en)?|dosen?|handvoll))?\s+(?=[a-z])")
 
 
 def _norm(s: str) -> str:
@@ -187,7 +191,7 @@ def _index(conn) -> list:
             first = re.split(r"[^a-z0-9-]+", head.strip())[0] if head.strip() else ""
             rows.append((r["id"], name + " " + _norm(r["brand"]), words + _norm(r["brand"]).split(), first,
                          r["source"], (r["code"] or "")[:2], r["fav"], r["hidden"], name.strip()))
-        _cache.update(sig=sig, rows=rows)
+        _cache.update(sig=sig, rows=rows, vocab={w for r in rows for w in r[2]})
     return _cache["rows"]
 
 
@@ -207,19 +211,47 @@ def _token_score(t: str, words: list, first: str) -> int:
     return 10
 
 
-def _score(tokens: list, text: str, words: list, first: str) -> float | None:
-    total = 0
-    for t in tokens:
-        if t not in text:
+def _forms(t: str, alone: bool) -> list:
+    """Schreibweisen für ein Wort der Eingabe als (Wörter, Bonus): wie getippt, Grundform („gekochtes“ → „gekocht“,
+    „Linsen“ → „Linse“, nur wenn es das Wort gibt) und Synonyme. Neben anderen Wörtern zählt beim Synonym der
+    Zustand nicht: „Nudeln roh“ sind nicht „Teigwaren gekocht“."""
+    stems = [t[:-len(e)] for e in ("n", "en", "e", "er", "es", "em", "s") if t.endswith(e) and len(t) - len(e) >= 3]
+    stems = [w for w in stems if w in _cache["vocab"] or w in SYNONYMS]
+    out = [([t], 0)] + [([w], -5) for w in stems]
+    for syn in dict.fromkeys(x for w in [t, *stems] for x in SYNONYMS.get(w, [])):
+        ws = [w for w in syn.split() if alone or w not in ("roh", "gekocht")]
+        out.append((ws or syn.split(), SYNONYM_BONUS))
+    return out
+
+
+def _at_edge(t: str, words: list) -> bool:
+    return any(w.startswith(t) or w.endswith(t) for w in words)     # „ei“ steckt sonst in „Teigwaren“
+
+
+def _score(forms: list, text: str, words: list, first: str) -> tuple | None:
+    """(Punkte, gefundene Wörter). Jedes Wort der Eingabe muss in einer seiner Schreibweisen vorkommen, die beste zählt."""
+    total, used = 0, []
+    for alts in forms:
+        best = None
+        for ts, bonus in alts:
+            for t in ts:
+                if t not in text or (len(t) < 3 and not _at_edge(t, words)):
+                    break
+            else:
+                s = sum(_token_score(t, words, first) for t in ts) / len(ts) + bonus
+                if best is None or s > best[0]:
+                    best = (s, ts)
+        if best is None:
             return None
-        total += _token_score(t, words, first)
-    return total / len(tokens)
+        total += best[0]
+        used += best[1]
+    return total / len(forms), used
 
 
 def search(conn, q: str, limit: int = 40) -> list:
     """Suche über Name und Marke. Reihenfolge: Wortlogik (siehe oben), Favoriten,
     oft gegessen, eigene Lebensmittel, Rohzustand, kürzere Namen."""
-    qn = _norm(q).strip()
+    qn = AMOUNT.sub("", _norm(q).strip())
     tokens = [t for t in re.split(r"[^a-z0-9-]+", qn) if t][:6]
     if not tokens:
         return []
@@ -231,19 +263,22 @@ def search(conn, q: str, limit: int = 40) -> list:
     for a, b in (("sosse", "sauce"), ("sauce", "sosse")):      # BLS schreibt mal „Bratensoße“, mal „Tomatensauce“
         if a in qn:
             variants.append(([t.replace(a, b) for t in tokens], 0))
-    variants += [(syn.split(), SYNONYM_BONUS) for syn in _synonyms(qn)]
+    rows = _index(conn)
+    variants = [([_forms(t, len(toks) == 1) for t in toks], bonus) for toks, bonus in variants]
+    variants += [([[(syn.split(), 0)]], SYNONYM_BONUS) for syn in _synonyms(qn)]
     uses = dict(conn.execute("SELECT food_id, COUNT(*) FROM food_log WHERE food_id IS NOT NULL GROUP BY food_id")
                 .fetchall())
     scored = []
-    for fid, text, words, first, source, group, fav, hidden, name in _index(conn):
+    for fid, text, words, first, source, group, fav, hidden, name in rows:
         if hidden:
             continue
         best = None
-        for toks, bonus in variants:
-            s = _score(toks, text, words, first)
-            if s is None:
+        for forms, bonus in variants:
+            hit = _score(forms, text, words, first)
+            if hit is None:
                 continue
-            if name == " ".join(toks):      # Name ist genau das Gesuchte („Hamburger“, „Honig“, „Tofu“)
+            s, used = hit
+            if sorted(used) == sorted(name.split()):    # Name ist genau das Gesuchte („Hamburger“, „gekochter Reis“)
                 s += EXACT_BONUS
             if best is None or s + bonus > best:
                 best = s + bonus
@@ -353,9 +388,11 @@ PORTION_RULES = [
     (r"öl\b|öl$", ("Q1", "Q2", "Q3", "Q5", "Q9"), [("1 EL", 10), ("1 TL", 4)]),
     (r"butter|margarine|streichfett|schmalz", ("Q4", "Q6", "Q8"), [("1 TL", 5), ("1 Scheibe bestrichen", 10)]),
     (r"honig|zucker|konfitüre|marmelade|nuss-nougat", ("S1",), [("1 TL", 8), ("1 EL", 20)]),
+    (r"joghurt|quark|skyr", ("M1", "M2", "M7", "H8"), [("1 Becher (150 g)", 150), ("1 EL", 20)]),    # vor „milch“
     (r"milch|kakao|buttermilch|kefir|drink", ("M1", "C6", "H8"), [("1 Glas (200 ml)", 200), ("Schuss in Kaffee", 15)]),
-    (r"joghurt|quark|skyr", ("M2", "M7"), [("1 Becher (150 g)", 150), ("1 EL", 20)]),
-    (r"käse", ("M0", "M3", "M4", "M5", "M6"), [("1 Scheibe", 25), ("1 Würfel/Ecke", 30)]),
+    (r"", ("M3", "M4", "M5", "M6"), [("1 Scheibe", 25), ("1 Würfel/Ecke", 30)]),     # nur Käse: Gouda, Brie, Tilsiter …
+    (r"käse|^(gouda|edamer|emmentaler|tilsiter|cheddar|mozzarella|feta|camembert|brie|roquefort)\b", ("M0",),
+     [("1 Scheibe", 25), ("1 Würfel/Ecke", 30)]),
     (r"frischkäse", ("M7",), [("1 Portion aufs Brot", 20)]),
     (r"kaffee \(getränk\)|tee \(getränk\)|espresso", None, [("1 Tasse", 150), ("1 Becher", 250)]),
     (r"bier|radler|weizen|pils|export", ("P1",), [("0,33 l", 330), ("0,5 l", 500)]),

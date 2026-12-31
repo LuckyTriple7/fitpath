@@ -6,6 +6,11 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Behoben
+- Suche mit mehreren Wörtern: „ei gekocht“ fand Nudeln statt Eier, „gekochtes Ei“, „Brokkoli gekocht“ und „fettarme Milch“ fanden nichts. Synonyme und Grundformen gelten jetzt für jedes einzelne Wort.
+- Eine Menge vor dem Namen stört die Suche nicht mehr („2 Eier“, „200 g Quark“, „3 Scheiben Brot“).
+- Gouda, Emmentaler, Camembert und alle anderen Käsesorten haben jetzt „1 Scheibe“, Joghurt immer „1 Becher“ (manche Sorten hatten keine Portion oder „1 Glas“).
+
 ## [0.39.0] – 2026-12-31
 
 ### Behoben

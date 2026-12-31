@@ -15,8 +15,7 @@ Doku: [README.md](README.md)
 - Wochenrückblick als Obsidian-Notiz.
 
 ### Erfassen-Blatt nach der Design-Kritik (31.12.2026)
-Paket 1 (falsche und doppelte Daten) ist erledigt. Reihenfolge der übrigen:
-- **2 Suche:** „ei gekocht“ findet Nudeln (Synonyme je Wort), Scheibe für Gouda, Becher für Joghurt.
+Paket 1 (falsche und doppelte Daten) und 2 (Suche) sind erledigt. Reihenfolge der übrigen:
 - **3 Offline und Fehler:** wartende Einträge auf Heute zeigen, Listen auf dem Gerät, gespeicherte Mahlzeiten offline, klare Meldungen bei Serverfehler und abgelaufener Anmeldung.
 - **4 Blatt und Bedienung:** Zeilen als Knöpfe, Schließen, Zurück zur Suche, Fokus, Beschriftungen, Rückfrage vor dem Verwerfen.
 - **5 Tempo:** mehrere Lebensmittel am Stück, „danach noch X P übrig“, immer mit „Zuletzt“ öffnen, Rückgängig, Tag anzeigen, Tastatur.
@@ -74,3 +73,4 @@ Commit-Angaben bis 18.11.2026 beziehen sich auf das frühere Sammel-Repo, aus de
 - **22.12.2026** Essen vom Foto schätzen (Schalter, Standard aus) mit Teller-Durchmesser als Maßstab, kcal-Spanne und Korrektur aller Mengen
 - **22.12.2026** Markenprodukte in der Suche: wöchentlicher Auszug aus Open Food Facts (Deutschland, 221.007 Produkte, gebaut auf GitHub), Suche auf dem eigenen Server, auch bei Zutaten im Gericht und in den KI-Vorschlägen. Dazu KI-Kosten (heute, Monat, gesamt) und Update-Anzeige (0.36.0).
 - **31.12.2026** Erfassen-Blatt, Paket 1: Punkte passend zur Menge, kein doppelter Eintrag bei Doppeltipp, Eintrag bleibt beim Bearbeiten der Nährwerte erhalten, Tausenderpunkt, Eigelb und Eiklar
+- **31.12.2026** Erfassen-Blatt, Paket 2: Suche je Wort („gekochtes Ei“, „2 Eier“, „Brokkoli gekocht“), Scheibe für alle Käsesorten, Becher für Joghurt
