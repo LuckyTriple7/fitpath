@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.44.0] – 2026-12-31
+
 ### Hinzugefügt
 - „Nichts gefunden“ bietet die nächsten Wege als Knöpfe an: Barcode scannen, mit KI erfassen, Gericht oder eigenes Lebensmittel anlegen.
 - Fällt die KI aus, bleibt die Meldung im Blatt stehen, mit „Stattdessen suchen“.
