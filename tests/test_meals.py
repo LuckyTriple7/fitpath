@@ -48,6 +48,12 @@ def test_meal_templates():
     assert {e["meal"] for e in got} == {"abend"} and {e["grams"] for e in got} == {100, 50}
     assert got[0]["portion"] == "2× 1 Scheibe" or got[1]["portion"] == "2× 1 Scheibe"
     assert r["templates"][0]["uses"] == 1
+    # ids vom Gerät: kommt nur die Antwort nicht an und das Gerät schickt nochmal, entsteht nichts doppelt
+    for _ in range(2):
+        r2 = c.post(f"/api/templates/{t['id']}/log", headers=H, json={"meal": "snack", "day": day, "skip": [1], "ids": ["ger-1", "ger-2"]}).json()
+    assert r2["added"] == ["ger-1", "ger-2"] and sum(e["id"].startswith("ger-") for e in r2["overview"]["entries"]) == 2
+    for i in r2["added"]:
+        c.delete(f"/api/log/{i}", headers=H)
     assert c.post(f"/api/templates/{t['id']}/log", headers=H, json={"skip": [0, 1, 2]}).status_code == 400
 
     # umbenennen, Standard-Mahlzeit entfernen, löschen

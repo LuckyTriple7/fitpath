@@ -152,19 +152,33 @@ function ampel(kcal100) { return kcal100 < 100 ? "green" : kcal100 <= 240 ? "yel
 
 /* ---------- API ---------- */
 
-class AuthError extends Error {}
+class AuthError extends Error { constructor() { super("Bitte neu anmelden"); } }
+class NetError extends Error { constructor() { super("Keine Verbindung zum Server"); } }   // auch: App startet gerade neu, WLAN mit Anmeldeseite
+const NET_MS = 8000;      // schlechtes Netz: so lange auf Erfassen und Laden warten, dann wie offline
+let loggedOut = false, unreachable = false;
+
+function setNet() {
+  const el = $("#netstate");
+  el.hidden = navigator.onLine && !unreachable && !loggedOut;
+  el.textContent = loggedOut ? "abgemeldet" : "offline";
+}
+const goLogin = () => { closeSheet(); S = null; viewLogin(); };
 
 async function api(path, opts = {}) {
   const init = { method: opts.method || "GET", credentials: "same-origin", headers: { "x-fitpath": "1" } };
   if (opts.body !== undefined) { init.headers["content-type"] = "application/json"; init.body = JSON.stringify(opts.body); }
-  const r = await fetch(path, init);
-  if (r.status === 401) throw new AuthError();
-  if (!r.ok) {
-    let msg = r.statusText;
-    try { msg = (await r.json()).detail || msg; } catch (_) { /* egal */ }
-    throw new Error(msg);
-  }
-  return opts.raw ? r : r.json();
+  if (opts.timeout && AbortSignal.timeout) init.signal = AbortSignal.timeout(opts.timeout);
+  let r, data;                    // data undefined: keine Antwort der App (null ist eine)
+  try { r = await fetch(path, init); } catch (_) { /* r fehlt: nicht erreicht */ }
+  if (r && r.ok && opts.raw) return r;
+  if (r) { try { data = await r.json(); } catch (_) { /* z. B. HTML vom Proxy */ } }
+  loggedOut = !!r && r.status === 401;
+  unreachable = !r || (data === undefined && (r.ok || [502, 503, 504].includes(r.status)));   // Proxy antwortet, die App nicht
+  setNet();
+  if (unreachable) throw new NetError();
+  if (loggedOut) throw new AuthError();
+  if (!r.ok) throw new Error(data && typeof data.detail === "string" ? data.detail : `Fehler auf dem Server (${r.status})`);
+  return data;
 }
 
 function dayParam() { return curDay && curDay !== (S && S.today) ? `?day=${curDay}` : ""; }
@@ -180,29 +194,73 @@ let bootVersion = null;   // Version des Servers, als diese Seite geladen wurde
 
 async function loadState() {
   try {
-    S = await api("/api/state" + dayParam());
+    S = await api("/api/state" + dayParam(), { timeout: NET_MS });
     bootVersion = bootVersion || S.version;
     if (!dayParam()) store("fp_state", S);
     if (S.version) $("#app-ver").textContent = "v" + S.version;
     showUpdate();
   } catch (e) {
-    if (e instanceof AuthError) throw e;
-    S = S || store("fp_state");
-    if (!S) throw e;
+    const old = S || store("fp_state");
+    if (!old || e instanceof AuthError) throw e;
+    if (!(e instanceof NetError)) toast(e.message);
+    S = rollDay(old);
   }
   return S;
 }
 
-/* Offline-Warteschlange für Einträge */
-function queue() { return store("fp_queue") || []; }
-async function flushQueue() {
-  const q = queue();
-  if (!q.length || !navigator.onLine) return;
-  try {
-    await api("/api/log", { method: "POST", body: q });
-    store("fp_queue", []);
-  } catch (_) { /* später erneut */ }
+// Ohne Server über Mitternacht: leerer neuer Tag, sonst landet das Frühstück auf gestern
+function rollDay(s) {
+  const n = new Date(), day = `${n.getFullYear()}-${pad(n.getMonth() + 1)}-${pad(n.getDate())}`;
+  if (day <= s.today) return s;
+  const o = s.overview, w = o.week, start = addDays(day, -((n.getDay() + 6) % 7)), same = start === w.start;
+  const plan = (o.week_plan || {})[day] || null, b = plan || o.budget;
+  curDay = null;
+  return { ...s, today: day, overview: { ...o, day, prev_day: addDays(day, -1), prev: {}, plan, entries: [], totals: {}, activity: null,
+    week: { start, reserve_points: same ? w.reserve_points : 0, reserve_kcal: same ? w.reserve_kcal : 0,
+      today_left_points: b.points, today_left_kcal: b.target, from_reserve_points: 0, from_reserve_kcal: 0, days: same ? w.days : [] } } };
 }
+
+/* Warteschlange: Einträge, die der Server noch nicht hat (kein Netz, Server weg, abgemeldet). Sie stehen mit Namen und
+   Werten auf dem Gerät, Heute rechnet sie mit (overview). Gleiche id = gleicher Eintrag, doppelt senden schadet nicht. */
+function queue() { return store("fp_queue") || []; }
+const wire = ({ id, food_id, grams, portion, meal, day, ts }) => ({ id, food_id, grams, portion, meal, day, ts });
+const flushQueue = () => once("flush", async () => {
+  const q = queue();
+  if (!q.length) return;
+  await api("/api/log", { method: "POST", body: q.map(wire), timeout: NET_MS });
+  const sent = new Set(q.map(e => JSON.stringify(e)));               // inzwischen Erfasstes oder Geändertes bleibt
+  store("fp_queue", queue().filter(e => !sent.has(JSON.stringify(e))));
+});
+function enqueue(list) {
+  const q = queue(), ids = new Set(list.map(e => e.id));
+  const old = id => q.find(x => x.id === id) || S.overview.entries.find(x => x.id === id) || { ts: new Date().toISOString() };
+  const next = [...q.filter(x => !ids.has(x.id)), ...list.map(e => ({ ...e, ts: e.ts || old(e.id).ts }))];   // Uhrzeit von jetzt, nicht vom Übertragen
+  if (store("fp_queue", next) === null) { toast("Kein Speicherplatz auf dem Gerät, nicht gespeichert"); return false; }
+  return "wait";
+}
+// Wartende Einträge übertragen, Stand neu laden und Heute neu zeichnen
+async function sync(tapped = false) {
+  try { await flushQueue(); await loadState(); if (unreachable) throw new NetError(); } catch (e) { if (tapped) toast(e.message); }
+  if (S && ["", "#heute"].includes(location.hash)) viewToday();
+}
+const waitText = (ok, text) => ok === "wait" ? `${text} – wird übertragen, sobald ${loggedOut ? "du angemeldet bist" : "der Server erreichbar ist"}` : text;
+
+// Angezeigter Tag samt wartender Einträge; S bleibt der Stand vom Server
+function overview() {
+  const o = S.overview, had = new Set(o.entries.map(e => e.id));
+  const mine = queue().filter(e => e.day === o.day || had.has(e.id));
+  if (!mine.length) return o;
+  const ids = new Set(mine.map(e => e.id)), add = mine.filter(e => e.day === o.day).map(e => ({ ...e, pending: true }));
+  const entries = [...o.entries.filter(e => !ids.has(e.id)), ...add], t = o.totals || {}, w = o.week;
+  const more = k => add.reduce((a, e) => a + (+e[k] || 0), 0) - o.entries.reduce((a, e) => a + (ids.has(e.id) ? +e[k] || 0 : 0), 0);
+  const p = more("points"), k = more("kcal"), lp = w.today_left_points - p, lk = Math.round(w.today_left_kcal - k);
+  const res = (left, r) => Math.min(Math.max(-left, 0), Math.max(r, 0));
+  return { ...o, entries, totals: { ...t, points: (t.points || 0) + p, kcal: (t.kcal || 0) + k, carbs: (t.carbs || 0) + more("carbs") },
+    week: { ...w, today_left_points: lp, today_left_kcal: lk, from_reserve_points: res(lp, w.reserve_points), from_reserve_kcal: res(lk, w.reserve_kcal),
+      days: [...w.days.filter(d => d.day !== o.day), { day: o.day, points: (t.points || 0) + p, kcal: Math.round((t.kcal || 0) + k), entries: entries.length, left_points: lp, left_kcal: lk }] } };
+}
+// Name und Werte eines Eintrags, damit er auch ohne Server angezeigt werden kann
+const entryOf = (f, g) => ({ ...scaleFood(f, g), name: f.name + (f.brand ? ` (${f.brand})` : ""), zero: !!f.zero, points: pointsFor(f, g), ampel: f.ampel });
 // Doppeltipp: Läuft derselbe Schreibvorgang schon, passiert beim zweiten Tipp nichts (Ergebnis undefined)
 const running = new Set();
 async function once(key, fn) {
@@ -214,23 +272,27 @@ const saveEntry = e => once(JSON.stringify(["entry", e.food_id, e.grams, e.porti
 async function sendEntry(e) {
   e.id = e.id || uuid();
   try {
-    S = await api("/api/log", { method: "POST", body: e });
-    return true;
+    S = await api("/api/log", { method: "POST", body: wire(e), timeout: NET_MS });
   } catch (err) {
-    if (err instanceof AuthError) throw err;
-    if (!navigator.onLine || err instanceof TypeError) {
-      store("fp_queue", [...queue().filter(x => x.id !== e.id), e]);
-      toast("Offline gespeichert – wird später übertragen");
-      return true;
-    }
+    if (canWait(err)) return enqueue([e]);
     toast(err.message);
     return false;
   }
+  const rest = queue().filter(x => x.id !== e.id);
+  store("fp_queue", rest);
+  if (rest.length) sync();
+  return true;
 }
+const canWait = err => err instanceof NetError || err instanceof AuthError;
 async function deleteEntry(id) {
-  const q = queue();
-  if (q.some(x => x.id === id)) { store("fp_queue", q.filter(x => x.id !== id)); return; }
-  S = await api(`/api/log/${encodeURIComponent(id)}`, { method: "DELETE" });
+  const drop = () => store("fp_queue", queue().filter(x => x.id !== id));
+  const gone = api(`/api/log/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (queue().some(x => x.id === id) && !S.overview.entries.some(x => x.id === id)) {
+    gone.catch(() => {});                 // vielleicht kam er trotz abgebrochener Verbindung an
+    return drop();
+  }
+  S = await gone;
+  drop();
 }
 
 /* ---------- Sheet ---------- */
@@ -292,6 +354,7 @@ async function render() {
   const route = (location.hash || "#heute").slice(1).split("?")[0];
   if (!S) {
     try { await loadState(); } catch (e) { return e instanceof AuthError ? viewLogin() : viewError(e); }
+    if (queue().length) sync();
   }
   if (route.startsWith("pair=")) {                // QR-Code eines neuen Geräts gescannt
     history.replaceState(null, "", "#heute");
@@ -331,6 +394,7 @@ function viewLogin() {
     <div class="card hero mt">
       <h1>Gerät verbinden</h1>
       ${bad ? `<p style="color:var(--bad)">Der Link war abgelaufen oder schon benutzt.</p>` : ""}
+      ${queue().length ? `<p class="note">${waitCount()} und werden nach dem Anmelden übertragen.</p>` : ""}
       <div id="pair"><p class="muted">Lade Code …</p></div>
       <details class="more mt"><summary>Erstes Gerät oder kein Gerät zur Hand?</summary>
         <p class="note">Anmeldelink auf dem Server erzeugen und öffnen:</p>
@@ -435,7 +499,7 @@ function openPairCode() {
   });
 }
 function viewError(e) {
-  view.innerHTML = `<div class="card mt center"><div class="big-emoji">⚠️</div><p>Server nicht erreichbar.</p><p class="muted">${esc(e.message)}</p>
+  view.innerHTML = `<div class="card mt center"><div class="big-emoji">⚠️</div><p>${esc(e.message)}</p>
     <button class="btn primary" id="retry">Nochmal</button></div>`;
   $("#retry").onclick = () => { S = null; render(); };
 }
@@ -498,8 +562,16 @@ function ringSvg(frac, over) {
     <circle class="ticks big" cx="105" cy="105" r="77" pathLength="360" stroke-dasharray="1 29"/></svg>`;   // Teilstriche wie auf einer Küchenwaage
 }
 
+const waitCount = () => { const n = queue().length; return n === 1 ? "1 Eintrag wartet" : `${n} Einträge warten`; };
+function waitHtml() {
+  if (!queue().length && !loggedOut) return "";
+  return `<div class="card" style="padding:12px 16px"><div class="spread"><b>${queue().length ? `⏳ ${waitCount()}` : "Dieses Gerät ist abgemeldet"}</b>
+      <button class="btn small" id="wait-btn">${loggedOut ? "Anmelden" : "Jetzt übertragen"}</button></div>
+    ${queue().length ? `<p class="note">Nur auf diesem Gerät gespeichert, hier schon mitgerechnet.</p>` : ""}</div>`;
+}
+
 function viewToday() {
-  const o = S.overview, w = o.week, t = o.totals || {};
+  const o = overview(), w = o.week, t = o.totals || {};
   const b = { ...o.budget, ...(o.plan ? { points: o.plan.points, target: o.plan.target } : {}) };
   const P = isPoints();
   const act = o.activity || {};
@@ -518,6 +590,7 @@ function viewToday() {
     <div class="daynav"><button class="btn icon small-icon" id="prev" aria-label="Tag zurück">‹</button>
       <b>${isToday ? "Heute" : fmtDay(o.day, { weekday: "long", day: "2-digit", month: "2-digit" })}</b>
       <button class="btn icon small-icon" id="next" aria-label="Tag vor" ${isToday ? "disabled" : ""}>›</button></div>
+    ${waitHtml()}
     <div class="card hero today">
       <div class="ring toggle" id="ring" role="button" tabindex="0" aria-label="Anzeige umschalten auf ${P ? "Kalorien" : "Punkte"}">${ringSvg(used / Math.max(budget + bonus, 1), over)}
         <div class="t${over ? " over" : ""}"><b>${num.format(left)}</b><span>${P ? "Punkte übrig" : "kcal übrig"}</span>
@@ -551,6 +624,7 @@ function viewToday() {
   const ring = $("#ring");
   ring.onclick = toggleDisplay;
   ring.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleDisplay(); } };
+  $("#wait-btn") && ($("#wait-btn").onclick = () => loggedOut ? goLogin() : sync(true));
   $("#prev").onclick = () => goDay(addDays(o.day, -1));
   $("#next").onclick = () => !isToday && goDay(addDays(o.day, 1));
   bindWeekTeaser();
@@ -598,13 +672,15 @@ async function toggleDisplay() {
   } catch (e) {
     S.settings.display = prev;
     viewToday();
-    toast("Offline – Anzeige nicht gespeichert");
+    toast(`${e.message}, Anzeige nicht gespeichert`);
   }
 }
 
 async function goDay(day) {
+  const before = curDay;
   curDay = day === S.today ? null : day;
-  try { await loadState(); } catch (e) { return toast("Offline – Tag nicht geladen"); }
+  try { await loadState(); if (S.overview.day !== day) throw new NetError(); }
+  catch (e) { curDay = before; return toast(e.message); }      // sonst zeigt Heute den alten Tag und bucht auf den neuen
   viewToday();
 }
 
@@ -632,11 +708,12 @@ async function fitAdd(key) {
   const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
   const x = (S.fits || []).find(f => f.kind === kind && String(f.id) === id); if (!x) return;
   if (kind === "tpl") { const t = (S.templates || []).find(t => t.id === id); return t && logTemplate(t, mealNow()); }
-  const e = { id: uuid(), food_id: x.id, grams: x.grams, portion: x.portion, meal: mealNow(), day: S.today };
+  const e = { ...x, id: uuid(), food_id: x.id, meal: mealNow(), day: S.today };
   vibrate(30);
-  if (!(await saveEntry(e))) return;
+  const ok = await saveEntry(e);
+  if (!ok) return;
   viewToday();
-  toast(`${shortName(x.name)} erfasst`, 6000, [{ label: "Rückgängig", fn: async () => { await deleteEntry(e.id); viewToday(); } }]);
+  toast(waitText(ok, `${shortName(x.name)} erfasst`), 6000, [{ label: "Rückgängig", fn: async () => { await deleteEntry(e.id); viewToday(); } }]);
 }
 
 function quickHtml() {
@@ -649,11 +726,12 @@ function shortName(n) { const s = n.split(",")[0]; return s.length > 26 ? s.slic
 
 async function quickAdd(foodId) {
   const f = S.recent.find(x => x.id === foodId); if (!f) return;
-  const e = { id: uuid(), food_id: f.id, grams: f.last_grams, portion: f.last_portion, meal: mealNow(), day: curDay || S.today };
+  const e = { ...entryOf(f, f.last_grams), id: uuid(), food_id: f.id, grams: f.last_grams, portion: f.last_portion, meal: mealNow(), day: curDay || S.today };
   vibrate(30);
-  if (!(await saveEntry(e))) return;
+  const ok = await saveEntry(e);
+  if (!ok) return;
   viewToday();
-  toast(`${shortName(f.name)} erfasst`, 6000, [{ label: "Rückgängig", fn: async () => { await deleteEntry(e.id); viewToday(); } }]);
+  toast(waitText(ok, `${shortName(f.name)} erfasst`), 6000, [{ label: "Rückgängig", fn: async () => { await deleteEntry(e.id); viewToday(); } }]);
 }
 
 function prevHtml(key) {
@@ -705,7 +783,7 @@ function openCopy(meal) {
       if (!cache[from]) {
         items = null; draw();
         try { cache[from] = (await api(`/api/log?day=${from}`)).entries; }
-        catch (e) { if (my === seq) { items = []; draw(); toast("Offline – nur gestern verfügbar"); } return; }
+        catch (e) { if (my === seq) { items = []; draw(); toast(e.message); } return; }
         if (my !== seq) return;
       }
       items = cache[from].filter(it => src === "all" || it.meal === src);
@@ -754,12 +832,17 @@ const TPL_NAME = { fruehstueck: "Mein Frühstück", mittag: "Mein Mittagessen", 
 
 const logTemplate = (t, meal, skip = []) => once(`tpl:${t.id}:${meal}`, () => sendTemplate(t, meal, skip));
 async function sendTemplate(t, meal, skip) {
-  let r;
-  try { r = await api(`/api/templates/${encodeURIComponent(t.id)}/log`, { method: "POST", body: { meal, day: curDay || S.today, skip } }); }
-  catch (e) { return toast(e.message); }
-  const added = r.added || []; delete r.added; S = r;
-  vibrate(30); lists = null; viewToday();
-  toast(`${t.name} erfasst`, 6000, [{ label: "Rückgängig", fn: async () => {
+  const day = curDay || S.today, items = t.items.filter((_, i) => !skip.includes(i)).map(it => ({ ...it, id: uuid(), meal, day }));
+  let added = items.map(it => it.id), ok = true;      // ids von hier: kommt nur die Antwort nicht an, entsteht nichts doppelt
+  try {
+    const r = await api(`/api/templates/${encodeURIComponent(t.id)}/log`, { method: "POST", body: { meal, day, skip, ids: added }, timeout: NET_MS });
+    added = r.added || []; delete r.added; S = r; lists = null;
+  } catch (e) {
+    if (!canWait(e)) return toast(e.message);
+    if (!(ok = enqueue(items))) return;
+  }
+  vibrate(30); viewToday();
+  toast(waitText(ok, `${t.name} erfasst`), 6000, [{ label: "Rückgängig", fn: async () => {
     for (const id of added) { try { await deleteEntry(id); } catch (_) { /* weiter */ } }
     viewToday();
   } }]);
@@ -840,7 +923,7 @@ async function deleteTemplate(t) {
 }
 
 function mealHtml(key, label, icon) {
-  const list = S.overview.entries.filter(e => e.meal === key);
+  const list = overview().entries.filter(e => e.meal === key);
   const sumP = list.reduce((a, e) => a + e.points, 0), sumK = list.reduce((a, e) => a + (e.kcal || 0), 0);
   const sumC = list.reduce((a, e) => a + (e.carbs || 0), 0);
   const canCopy = !list.length;
@@ -851,7 +934,7 @@ function mealHtml(key, label, icon) {
       ${list.length ? `<button class="btn icon small-icon" data-keep="${key}" aria-label="${label} als Mahlzeit merken" title="Als Mahlzeit merken">☆</button>` : ""}
       <button class="btn icon small-icon" data-add="${key}" aria-label="${label} erfassen">+</button></div></div>
     ${list.length ? `<ul class="list">${list.map(e => `<li class="tap" data-entry="${esc(e.id)}"><span class="dot ${e.ampel}"></span>
-      <div class="bd"><b>${esc(e.name)}</b><div class="meta">${e.portion ? esc(e.portion) + " · " : ""}${withCU(`${fmtG(e.grams)}${isPoints() ? ` · ${Math.round(e.kcal || 0)} kcal` : ""}`, e.carbs)}</div></div>
+      <div class="bd"><b>${esc(e.name)}</b><div class="meta">${e.portion ? esc(e.portion) + " · " : ""}${withCU(`${fmtG(e.grams)}${isPoints() ? ` · ${Math.round(e.kcal || 0)} kcal` : ""}`, e.carbs)}${e.pending ? ` <span class="pill warn">wartet</span>` : ""}</div></div>
       <span class="val">${fmtValZero(e.zero, e.points, e.kcal || 0)}</span></li>`).join("")}</ul>`
       : prevHtml(key)}
     ${tpls.length ? `<div class="chips scroll" style="margin-top:8px">${tpls.map(t => `<button class="chip" data-tpl="${esc(t.id)}" data-meal="${key}">⭐ ${esc(t.name)} · ${fmtVal(t.points, t.kcal)}</button>`).join("")}</div>` : ""}</div>`;
@@ -922,7 +1005,7 @@ function reviewTips(s, prot, satMax, isToday) {
 }
 
 function reviewHtml() {
-  const o = S.overview, list = o.entries;
+  const o = overview(), list = o.entries;
   if (!list.length) return "";
   const s = daySums(list);
   const prot = Math.round((o.budget.weight || 70) * 1.0);
@@ -994,7 +1077,7 @@ function bindWeekTeaser() {
 async function openWeekReview(start) {
   let r;
   try { r = await api(`/api/review/week${start ? `?start=${start}` : ""}`); }
-  catch (e) { return toast(e instanceof AuthError ? "Bitte neu anmelden" : "Offline – der Wochenrückblick braucht Verbindung"); }
+  catch (e) { return toast(e.message); }
   openSheet(weekReviewHtml(r), root => {
     $("#wk-prev", root).onclick = () => openWeekReview(r.prev_start);
     if (r.next_start) $("#wk-next", root).onclick = () => openWeekReview(r.next_start);
@@ -1356,7 +1439,7 @@ function swapVal(x) {
 }
 
 function swapCard(c) {
-  const P = isPoints(), o = S.overview, t = c.treat;
+  const P = isPoints(), o = overview(), t = c.treat;
   const left = o.day === S.today ? (P ? o.week.today_left_points : o.week.today_left_kcal) : null;
   let hint = "";
   if (t && left != null) {
@@ -1382,7 +1465,7 @@ function openSOS() {
   };
   const logParts = async parts => {
     for (const p of parts) {
-      if (!(await saveEntry({ id: uuid(), food_id: p.food_id, grams: p.grams, portion: p.portion, meal: "snack", day: S.today }))) return false;
+      if (!(await saveEntry({ ...p, id: uuid(), meal: "snack", day: S.today }))) return false;
     }
     lists = null;
     return true;
@@ -1521,11 +1604,19 @@ function cravingHtml(c) {
 
 /* ---------- Erfassen: Suche ---------- */
 
-let lists = null;
+let lists = null, listsOld = "";   // listsOld: Grund, warum lists nur der gespeicherte Stand vom letzten Mal ist
 let addTab = "recent";
+
+// Lebensmittel, die schon auf dem Gerät liegen, zuerst mit der Menge dieser Mahlzeit
+function localFood(id, meal) {
+  const l = lists || store("fp_lists") || {};
+  return [(l.by_meal || {})[meal], l.recent, l.favorites, l.custom, l.eatout, S.recent].flatMap(x => x || []).find(f => f.id === id);
+}
+const failBox = e => `<div class="empty">${esc(e.message)}<br><button class="btn small mt" data-retry>${e instanceof AuthError ? "Anmelden" : "Erneut versuchen"}</button></div>`;
 
 function openAdd(meal, query = "") {
   let timer = null, seq = 0;
+  if (listsOld) lists = null;
   openSheet(`<div class="sheet-search">
       ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal)}
       <div class="row nowrap" style="margin-top:8px"><input type="search" id="q" class="grow" placeholder="Lebensmittel suchen …" autocomplete="off" enterkeyhint="search">
@@ -1544,9 +1635,16 @@ function openAdd(meal, query = "") {
         .map(([k, l]) => `<button data-t="${k}" class="${addTab === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
       $$("[data-t]", root).forEach(b => (b.onclick = () => { addTab = b.dataset.t; showLists(); }));
       if (!lists) {
+        const my = ++seq;
         res.innerHTML = `<div class="empty">Lade …</div>`;
-        try { lists = await api("/api/foods/lists"); } catch (_) { res.innerHTML = `<div class="empty">Offline – Suche geht nur mit Verbindung.</div>`; return; }
+        try { lists = await api("/api/foods/lists", { timeout: NET_MS / 2 }); listsOld = ""; store("fp_lists", lists); }
+        catch (e) {
+          lists = store("fp_lists"); listsOld = e.message;
+          if (!lists) { if (my === seq) res.innerHTML = failBox(e); return; }
+        }
+        if (my !== seq) return;                       // inzwischen getippt oder umgeschaltet
       }
+      if (listsOld) $("#add-tabs", root).insertAdjacentHTML("beforeend", `<p class="note">${esc(listsOld)}. Das sind die Listen vom letzten Mal.</p>`);
       let items = lists[addTab] || [];
       if (addTab === "recent") {   // passend zur gewählten Mahlzeit: Ei zum Frühstück erscheint nur beim Frühstück
         const m = curMeal(), mine = (lists.by_meal || {})[m];
@@ -1583,10 +1681,11 @@ function openAdd(meal, query = "") {
         res.innerHTML = wait + (hits.length || (marken && marken.length) ? (hits.length ? foodList(hits.slice(0, top)) : "")
           + (hits.length > top ? `<details class="more"><summary>${hits.length - top} weitere anzeigen</summary>${foodList(hits.slice(top))}</details>` : "")
           + (marken && marken.length ? `<h3 class="mt">Markenprodukte</h3>${foodList(marken)}` : "") : `<div class="empty">Nichts gefunden. Anders schreiben, scannen oder eigenes anlegen.</div>`);
-      } catch (_) { res.innerHTML = `<div class="empty">Offline – Suche geht nur mit Verbindung.</div>`; }
+      } catch (e) { if (my === seq) res.innerHTML = failBox(e); }
     };
     q.oninput = () => { clearTimeout(timer); timer = setTimeout(runSearch, 180); };
     res.onclick = async e => {
+      if (e.target.closest("[data-retry]")) return loggedOut ? goLogin() : runSearch();
       const tp = e.target.closest("[data-tpl-open]");
       if (tp) { const t = (S.templates || []).find(x => x.id === tp.dataset.tplOpen); return t && openTemplate(t, curMeal()); }
       const br = e.target.closest("[data-code]");
@@ -1597,8 +1696,7 @@ function openAdd(meal, query = "") {
         } catch (err) { return toast(err.message); }
       }
       const li = e.target.closest("[data-food]"); if (!li) return;
-      const all = [...(lists ? [...((lists.by_meal || {})[curMeal()] || []), ...lists.recent, ...lists.favorites, ...lists.custom, ...(lists.eatout || [])] : [])];
-      let food = all.find(f => f.id === +li.dataset.food) || (res._hits || []).find(f => f.id === +li.dataset.food);
+      let food = (lists && localFood(+li.dataset.food, curMeal())) || (res._hits || []).find(f => f.id === +li.dataset.food);
       if (!food) { try { food = await api(`/api/foods/${li.dataset.food}`); } catch (err) { return toast(err.message); } }
       openAmount(food, curMeal());
     };
@@ -1733,27 +1831,29 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
       return e;
     };
     $("#save", root).onclick = async () => {
-      const e = withTime({ id: entry ? entry.id : uuid(), food_id: food.id, grams, portion: label(), meal: chipVal(root, "meal") || meal, day: target() });
-      if (!e || !(await saveEntry(e))) return;
-      vibrate(30); lists = null;
+      const e = withTime({ ...entryOf(food, grams), id: entry ? entry.id : uuid(), food_id: food.id, grams, portion: label(), meal: chipVal(root, "meal") || meal, day: target() });
+      const ok = e && await saveEntry(e);
+      if (!ok) return;
+      vibrate(30); if (ok === true) lists = null;
       closeSheet();
       if (entry && e.day !== entry.day) {
         await shownDayAgain(); viewToday();
-        toast(`Auf ${fmtDay(e.day)} · ${MEAL_LABEL[e.meal]} verschoben`, 6000, [{ label: "Anzeigen", fn: () => goDay(e.day) }]);
+        toast(waitText(ok, `Auf ${fmtDay(e.day)} · ${MEAL_LABEL[e.meal]} verschoben`), 6000, [{ label: "Anzeigen", fn: () => goDay(e.day) }]);
       } else {
         viewToday();
-        toast(!entry ? `${shortName(food.name)} erfasst` : e.meal !== entry.meal ? `Nach ${MEAL_LABEL[e.meal]} verschoben` : "Gespeichert");
+        toast(waitText(ok, !entry ? `${shortName(food.name)} erfasst` : e.meal !== entry.meal ? `Nach ${MEAL_LABEL[e.meal]} verschoben` : "Gespeichert"));
       }
       if (back) back();
     };
     $("#dup", root) && ($("#dup", root).onclick = async () => {
-      const e = withTime({ id: uuid(), food_id: food.id, grams, portion: label(), meal: chipVal(root, "meal") || meal, day: target() });
-      if (!e || !(await saveEntry(e))) return;
-      vibrate(30); lists = null;
+      const e = withTime({ ...entryOf(food, grams), id: uuid(), food_id: food.id, grams, portion: label(), meal: chipVal(root, "meal") || meal, day: target() });
+      const ok = e && await saveEntry(e);
+      if (!ok) return;
+      vibrate(30); if (ok === true) lists = null;
       closeSheet();
       if (e.day !== entry.day) await shownDayAgain();
       viewToday();
-      toast(`Kopie in ${MEAL_LABEL[e.meal]}${e.day !== entry.day ? ` am ${fmtDay(e.day)}` : ""}`, 6000, [{ label: "Rückgängig", fn: async () => {
+      toast(waitText(ok, `Kopie in ${MEAL_LABEL[e.meal]}${e.day !== entry.day ? ` am ${fmtDay(e.day)}` : ""}`), 6000, [{ label: "Rückgängig", fn: async () => {
         try { await deleteEntry(e.id); } catch (_) { /* weiter */ }
         await shownDayAgain(); viewToday();
       } }]);
@@ -1795,9 +1895,13 @@ async function shownDayAgain() {
 }
 
 async function openEntry(e) {
-  let food = null;
-  if (e.food_id) { try { food = await api(`/api/foods/${e.food_id}`); } catch (_) { /* offline */ } }
-  if (!food) return toast("Offline – Bearbeiten geht nur mit Verbindung");
+  if (!e.food_id) return toast("Dieses Lebensmittel gibt es nicht mehr");
+  let food;
+  try { food = await api(`/api/foods/${e.food_id}`, { timeout: NET_MS / 2 }); }
+  catch (err) {
+    food = canWait(err) && localFood(e.food_id, e.meal);
+    if (!food) return toast(err.message, 6000, e.pending ? [{ label: "Eintrag löschen", fn: async () => { await deleteEntry(e.id); viewToday(); } }] : null);
+  }
   openAmount(food, e.meal, e);
 }
 
@@ -1884,7 +1988,7 @@ function openRecipe(rec, meal, done = null) {
           brandHits = marken;
           $("#r-hits", root).innerHTML = (own.length ? foodList(own) : "") + (marken.length ? `<h3 class="mt">Markenprodukte</h3>${foodList(marken)}` : "")
             || `<div class="empty">Nichts gefunden.</div>`;
-        } catch (_) { $("#r-hits", root).innerHTML = `<div class="empty">Offline</div>`; }
+        } catch (e) { $("#r-hits", root).innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
       }, 180);
     };
     $("#r-hits", root).onclick = async e => {
@@ -2602,7 +2706,7 @@ async function viewWeight() {
   $("#add-w").onclick = openWeigh;
   $$("#wr button").forEach(bt => (bt.onclick = () => { weightRange = +bt.dataset.d; viewWeight(); }));
   let data;
-  try { data = await api(`/api/body?days=${weightRange}`); } catch (_) { $("#wchart").innerHTML = `<div class="empty">Offline</div>`; return; }
+  try { data = await api(`/api/body?days=${weightRange}`); } catch (e) { $("#wchart").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   $("#wchart").innerHTML = chartWeight(data.series, b.goal);
   $("#bmi").outerHTML = bmiHtml(data.series) || "<div></div>";
   const icons = { manual: "✋", hc: "📲" }, labels = { weight: "kg", fat: "% Fett", waist: "cm Bauch" };
@@ -2642,7 +2746,7 @@ async function viewStats() {
   view.innerHTML = `<div class="tabs" id="sr">${[7, 30, 90].map(d => `<button data-d="${d}" class="${statsRange === d ? "on" : ""}">${d} Tage</button>`).join("")}</div><div id="st"><div class="loading">Lade …</div></div>`;
   $$("#sr button").forEach(bt => (bt.onclick = () => { statsRange = +bt.dataset.d; viewStats(); }));
   let d;
-  try { d = await api(`/api/stats?days=${statsRange}`); } catch (_) { $("#st").innerHTML = `<div class="empty">Offline – Statistik braucht Verbindung.</div>`; return; }
+  try { d = await api(`/api/stats?days=${statsRange}`); } catch (e) { $("#st").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   const P = isPoints(), b = d.budget, a = d.avg;
   const w = d.weights, dw = w.length >= 2 ? w[w.length - 1].trend - w[0].trend : null;
   const protTarget = Math.round(b.weight * 1.0), fibTarget = 30, none = !d.logged_days;
@@ -3112,7 +3216,7 @@ async function viewMore() {
 
 async function loadHC() {
   let st;
-  try { st = await api("/api/ingest/status"); } catch (_) { $("#hc").textContent = "Offline"; return; }
+  try { st = await api("/api/ingest/status"); } catch (e) { $("#hc").textContent = e.message; return; }
   const last = st.last.find(x => x.kind === "sync");
   const denied = st.last[0] && st.last[0].kind === "denied" ? st.last[0] : null;
   const label = x => x.kind === "test" ? "✅ Test empfangen" : x.kind === "sync" ? `Sync #${x.seq ?? "–"}` : x.kind === "denied" ? "⛔ Abgelehnt" : x.kind;
@@ -3244,16 +3348,16 @@ async function loadDevices() {
       catch (e) { toast(e.message); }
       loadDevices();
     }));
-  } catch (_) { $("#devs").textContent = "Offline"; }
+  } catch (e) { $("#devs").textContent = e.message; }
 }
 
 async function logout() {
   if (!confirm("Dieses Gerät abmelden? Zum Weiterarbeiten musst du es danach neu verbinden.")) return;
-  try { await api("/api/logout", { method: "POST", body: {} }); }
+  try { await flushQueue(); await api("/api/logout", { method: "POST", body: {} }); }
   catch (e) { if (!(e instanceof AuthError)) return toast(e.message); }
   // zwischengespeicherte Daten (u. a. Gewicht) nicht auf dem Gerät lassen
-  try { localStorage.removeItem("fp_state"); } catch (_) { /* egal */ }
-  S = null;
+  try { localStorage.removeItem("fp_state"); localStorage.removeItem("fp_lists"); } catch (_) { /* egal */ }
+  S = lists = null;
   viewLogin();
 }
 
@@ -3324,12 +3428,17 @@ function viewOnboarding() {
 
 /* ---------- Start ---------- */
 
-function setNet() { $("#netstate").hidden = navigator.onLine; }
-window.addEventListener("online", () => { setNet(); flushQueue().then(() => { S = null; render(); }); });
+$("#netstate").onclick = () => loggedOut ? goLogin() : sync(true);
+window.addEventListener("online", async () => {
+  setNet();
+  try { await flushQueue(); await loadState(); } catch (_) { /* render zeigt, was fehlt */ }
+  render();
+});
 window.addEventListener("offline", setNet);
 // Nur nach einer neuen Version sehen, ohne die Ansicht anzufassen: App bleibt offen oder ein Fenster ist auf
 async function checkUpdate() {
   if (document.visibilityState !== "visible" || !S) return;
+  if (queue().length) return sync();
   try {
     const now = await api("/api/state");
     S.update = now.update;
@@ -3345,7 +3454,7 @@ document.addEventListener("visibilitychange", async () => {
   if (!$("#sheet").hidden) return checkUpdate();
   try {
     const before = S.today;
-    await flushQueue();
+    await flushQueue().catch(() => {});
     await loadState();
     if (S.version !== bootVersion) return location.reload();   // Server aktualisiert: Android hält den alten Code sonst im Speicher
     if (S.today !== before) curDay = null;
@@ -3474,4 +3583,4 @@ new MutationObserver(queueFit).observe(document.body, { childList: true, subtree
 addEventListener("resize", queueFit);
 document.addEventListener("toggle", queueFit, true);     // <details> aufgeklappt: Knöpfe darin jetzt messbar
 setNet();
-flushQueue().finally(render);
+render();

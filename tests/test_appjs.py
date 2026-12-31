@@ -14,7 +14,7 @@ const any = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive 
   set: () => true, apply: () => any, construct: () => any });
 const ctx = vm.createContext({ document: any, window: any, navigator: { onLine: true }, localStorage: { getItem: () => null, setItem() {} },
   location: { hash: "" }, history: any, addEventListener() {}, fetch: () => new Promise(() => {}), setTimeout() {}, setInterval() {},
-  clearTimeout() {}, requestAnimationFrame() {}, matchMedia: () => any, MutationObserver: any, ResizeObserver: any, crypto, console });
+  clearTimeout() {}, requestAnimationFrame() {}, matchMedia: () => any, AbortSignal, MutationObserver: any, ResizeObserver: any, crypto, console });
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
 Promise.resolve(vm.runInContext(process.argv[2], ctx)).then(r => { console.log(JSON.stringify(r)); process.exit(0); });
 """
@@ -67,3 +67,108 @@ def test_double_tap_saves_once():
       return { sent, ok, second: !!second };
     })()""")
     assert sent == {"sent": [1, 2, 1], "ok": True, "second": False}
+
+
+# Kleiner Server im Test: SRV(pfad, init) liefert [status, antwort] oder wirft; dazu ein Gerätespeicher
+OFFLINE = """
+  const mem = {}; localStorage.getItem = k => mem[k] ?? null; localStorage.setItem = (k, v) => { mem[k] = v; };
+  localStorage.removeItem = k => { delete mem[k]; };
+  let SRV; const calls = [];
+  fetch = async (p, i) => { calls.push([i.method, p, i.body && JSON.parse(i.body)]); const [status, body] = await SRV(p, i);
+    return { status, ok: status < 300, json: async () => JSON.parse(body) }; };
+  const net = () => { throw new TypeError("Failed to fetch"); };
+  let shown = ""; toast = m => { shown = m; }; viewToday = () => {};
+  const week = (o = {}) => ({ start: "2026-01-05", reserve_points: 5, reserve_kcal: 150, today_left_points: 10, today_left_kcal: 500,
+    from_reserve_points: 0, from_reserve_kcal: 0, days: [{ day: "2026-01-07", points: 20, kcal: 900, entries: 1, left_points: 10, left_kcal: 500 }], ...o });
+  const state = () => ({ settings: { display: "points" }, today: "2026-01-07", recent: [], overview: { day: "2026-01-07", prev_day: "2026-01-06",
+    prev: {}, budget: { points: 30, target: 1400 }, week_plan: {}, week: week(), totals: { points: 20, kcal: 900 },
+    entries: [{ id: "alt", day: "2026-01-07", meal: "abend", points: 20, kcal: 900, grams: 100, ts: "2026-01-07T18:00:00Z" }] } });
+  S = state();
+  const lachs = { id: 1, name: "Lachs", kcal: 180, protein: 20, fat: 11, satfat: 2, ampel: "yellow" };
+  const eintrag = (id, g = 150) => ({ ...entryOf(lachs, g), id, food_id: 1, grams: g, portion: null, meal: "mittag", day: S.today });
+"""
+
+
+def offline(body: str):
+    return js(f"(async () => {{ {OFFLINE} {body} }})()")
+
+
+def test_error_kinds_are_told_apart():
+    got = offline("""
+      const out = {}, cases = { netz: net, wlan: () => [200, "<html>"], proxy: () => [502, "<html>"], ki: () => [502, '{"detail":"KI antwortet nicht"}'],
+        kaputt: () => [500, "Internal Server Error"], login: () => [401, "{}"], marken: () => [200, "null"] };
+      for (const [k, f] of Object.entries(cases)) { SRV = f;
+        try { out[k] = await api("/x"); } catch (e) { out[k] = [e.message, unreachable, loggedOut]; } }
+      return out;""")
+    offline_ = ["Keine Verbindung zum Server", True, False]
+    assert got == {"netz": offline_, "wlan": offline_, "proxy": offline_, "ki": ["KI antwortet nicht", False, False],
+                   "kaputt": ["Fehler auf dem Server (500)", False, False], "login": ["Bitte neu anmelden", False, True], "marken": None}
+
+
+def test_waiting_entry_is_shown_and_counted_until_sent():
+    got = offline("""
+      const out = {}, view = () => { const o = overview(); return [o.entries.map(e => [e.id, !!e.pending]), o.totals.points, o.week.today_left_points,
+        o.week.from_reserve_points, o.week.days[0].entries]; };
+      SRV = net; out.netz = await saveEntry(eintrag("a")); out.eins = view();
+      SRV = () => [401, "{}"]; out.login = await saveEntry(eintrag("b", 300)); out.zwei = view();
+      SRV = () => [500, "x"]; out.kaputt = await saveEntry(eintrag("c")); out.meldung = shown;
+      out.p = [entryOf(lachs, 150).points, entryOf(lachs, 300).points]; out.server = S.overview.entries.length;
+      calls.length = 0; SRV = () => [200, JSON.stringify(state())]; await flushQueue();
+      out.gesendet = calls[0][2].map(e => [e.id, Object.keys(e).sort().join(), !!e.ts]); out.rest = queue().length;
+      return out;""")
+    a, b = got["p"]
+    assert got["netz"] == got["login"] == "wait"
+    assert got["eins"] == [[["alt", False], ["a", True]], 20 + a, 10 - a, 0, 2]
+    left = 10 - a - b
+    assert left < 0 and got["zwei"] == [[["alt", False], ["a", True], ["b", True]], 20 + a + b, left, min(-left, 5), 3]
+    assert got["kaputt"] is False and got["meldung"] == "Fehler auf dem Server (500)"      # bleibt im Blatt, wird nicht still aufgehoben
+    assert got["server"] == 1 and got["rest"] == 0
+    assert got["gesendet"] == [[i, "day,food_id,grams,id,meal,portion,ts", True] for i in ("a", "b")]
+
+
+def test_nothing_gets_lost_while_sending():
+    assert offline("""
+      SRV = net; await saveEntry(eintrag("a")); await saveEntry(eintrag("b"));
+      let done; SRV = () => new Promise(r => { done = () => r([200, "{}"]); });
+      const run = flushQueue(); await null;
+      enqueue([eintrag("c"), eintrag("b", 200)]);         // währenddessen: neu erfasst und b geändert
+      done(); await run; return queue().map(e => [e.id, e.grams]);""") == [["c", 150], ["b", 200]]
+
+
+def test_full_storage_is_not_reported_as_saved():
+    assert offline("""SRV = net; localStorage.setItem = () => { throw new Error("voll"); };
+      return [await saveEntry(eintrag("a")), shown];""") == [False, "Kein Speicherplatz auf dem Gerät, nicht gespeichert"]
+
+
+def test_delete_waiting_entry_and_edit_known_entry_offline():
+    got = offline("""
+      const out = {}; SRV = net;
+      await saveEntry(eintrag("a")); await deleteEntry("a"); out.weg = queue().length;
+      await saveEntry(eintrag("alt", 50)); out.ersetzt = overview().entries.map(e => [e.id, e.grams]); out.ts = queue()[0].ts;
+      try { await deleteEntry("alt"); } catch (e) { out.fehler = e.message; }
+      out.bleibt = queue().length; return out;""")
+    assert got == {"weg": 0, "ersetzt": [["alt", 50]], "ts": "2026-01-07T18:00:00Z", "fehler": "Keine Verbindung zum Server", "bleibt": 1}
+
+
+def test_saved_meal_offline_becomes_single_entries_with_the_same_ids():
+    got = offline("""
+      SRV = net; const it = n => ({ ...entryOf(lachs, 100), food_id: n, grams: 100, portion: null, name: "L" + n });
+      await logTemplate({ id: "t", name: "Frühstück", items: [it(1), it(2), it(3)] }, "fruehstueck", [1]);
+      return { q: queue().map(e => [e.food_id, e.meal, e.name]), gleich: JSON.stringify(calls[0][2].ids) === JSON.stringify(queue().map(e => e.id)), shown };""")
+    assert got["q"] == [[1, "fruehstueck", "L1"], [3, "fruehstueck", "L3"]] and got["gleich"]
+    assert got["shown"] == "Frühstück erfasst – wird übertragen, sobald der Server erreichbar ist"
+
+
+def test_other_day_offline_keeps_booking_on_the_shown_day():
+    assert offline("""rollDay = s => s; SRV = net; await goDay("2026-01-06"); return [curDay, S.overview.day, shown];""") == [
+        None, "2026-01-07", "Keine Verbindung zum Server"]
+
+
+def test_offline_after_midnight_starts_a_new_day():
+    got = offline("""
+      const real = Date, at = iso => { Date = class extends real { constructor(...a) { a.length ? super(...a) : super(iso); } }; };
+      const roll = iso => { at(iso); const s = rollDay(state()), o = s.overview; Date = real;
+        return [s.today, o.day, o.entries.length, o.week.today_left_points, o.week.reserve_points, o.week.start, o.week.days.length]; };
+      return [roll("2026-01-07T12:00:00"), roll("2026-01-08T07:00:00"), roll("2026-01-12T07:00:00")];""")
+    assert got == [["2026-01-07", "2026-01-07", 1, 10, 5, "2026-01-05", 1], ["2026-01-08", "2026-01-08", 0, 30, 5, "2026-01-05", 1],
+                   ["2026-01-12", "2026-01-12", 0, 30, 0, "2026-01-12", 0]]

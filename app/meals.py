@@ -46,7 +46,7 @@ def _out(conn, row) -> dict:
         e = {**n, "zero": f["zero"], "grams": it["grams"],
              "points_raw": f["pts_100"] * it["grams"] / 100 if f.get("pts_100") is not None else None}
         p = points.entry_points(e)
-        items.append({**it, "name": f["name"] + (f" ({f['brand']})" if f.get("brand") else ""), "points": p,
+        items.append({**n, **it, "name": f["name"] + (f" ({f['brand']})" if f.get("brand") else ""), "points": p,
                       "kcal": round(n["kcal"]), "ampel": f["ampel"]})
         pts += p
         kcal += n["kcal"]

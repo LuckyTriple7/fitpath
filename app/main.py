@@ -733,8 +733,9 @@ async def template_log(tid: str, request: Request, device=Depends(auth.require))
         if not items:
             raise HTTPException(400, "Nichts ausgewählt")
         added = []
-        for it in items:
-            e = _clean_entry(conn, {**it, "meal": meal, "day": day})
+        ids = data.get("ids") if isinstance(data.get("ids"), list) else []      # vom Gerät: zweimal senden legt nichts doppelt an
+        for i, it in enumerate(items):
+            e = _clean_entry(conn, {**it, "meal": meal, "day": day, "id": ids[i] if i < len(ids) else None})
             _upsert_entry(conn, e)
             added.append(e["id"])
         return {**_state(conn, day), "added": added}

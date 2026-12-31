@@ -6,6 +6,20 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- Einträge, die noch nicht beim Server sind, stehen auf Heute mit „wartet“ und zählen in Ring, Woche und Tagesrückblick mit. Eine Karte zeigt, wie viele warten, mit „Jetzt übertragen“ oder „Anmelden“.
+- „Zuletzt“, „Favoriten“, „Mahlzeiten“, „Eigene“ und „Auswärts“ gehen auch ohne Verbindung, mit dem Stand vom letzten Mal. Gespeicherte Mahlzeiten lassen sich offline erfassen, wartende Einträge ändern und löschen.
+
+### Geändert
+- Kein Netz, Fehler auf dem Server und abgelaufene Anmeldung haben eigene Meldungen, dazu „Erneut versuchen“ oder „Anmelden“. Vorher hieß alles „Offline“ oder „Failed to fetch“.
+- Bei schlechtem Netz wartet FitPath beim Erfassen höchstens 8 Sekunden, dann kommt der Eintrag in die Warteschlange. Das gilt auch, wenn der Server gerade neu startet.
+
+### Behoben
+- Abgelaufene Anmeldung: „Erfassen“ tat nichts, ohne Meldung. Jetzt wartet der Eintrag bis zur Anmeldung.
+- Offline auf einen anderen Tag getippt: Angezeigt wurde weiter Heute, neue Einträge landeten aber auf dem anderen Tag.
+- Morgens offline geöffnet: Einträge landeten auf gestern. Jetzt beginnt um Mitternacht auch ohne Server ein neuer Tag.
+- Ein Eintrag, der während der Übertragung dazukam, konnte verloren gehen. Offline erfasste Einträge behalten jetzt ihre Uhrzeit (wichtig fürs Fasten).
+
 ## [0.40.0] – 2026-12-31
 
 ### Behoben

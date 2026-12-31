@@ -102,7 +102,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .brand { display: flex; align-items: center; gap: 12px; font-weight: 600; }
 .brand img { border-radius: 8px; }
-.netstate { font-size: .8rem; background: var(--warn); color: #000; padding: 2px 10px; border-radius: var(--r-pill); }
+.netstate { border: 0; font: inherit; font-size: .8rem; cursor: pointer; background: var(--warn); color: #000; padding: 2px 10px; border-radius: var(--r-pill); }
 
 .view { max-width: 720px; margin: 0 auto; padding: 4px 16px calc(110px + var(--safe-b)); }
 .loading { padding: 40px 0; text-align: center; color: var(--muted); }

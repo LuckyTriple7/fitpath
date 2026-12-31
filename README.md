@@ -154,7 +154,7 @@ git push --follow-tags            # GitHub testet, prüft Tag = Version, baut da
 | BE / KE | Unter **Mehr → Anzeige**, Standard aus: Kohlenhydrate zusätzlich als Broteinheiten (12 g) oder Kohlenhydrateinheiten (10 g), auf 0,5 gerundet. Bei jedem Eintrag, in der Summe jeder Mahlzeit, im Tagesrückblick, in der Erfassen-Vorschau und in der Statistik; unter „Mehr zu diesem Lebensmittel“ „1 BE = … g“. Rechnet aus den gespeicherten Kohlenhydraten (ohne Ballaststoffe, wie auf EU-Etiketten und im BLS), nur Anzeige |
 | Design | Hell und dunkel nach Systemeinstellung, unter **Mehr → Anzeige** pro Gerät fest wählbar (System / Hell / Dunkel, gespeichert im Browser); Statusleisten-Farbe passend |
 | Stil | Ebenfalls unter **Mehr → Anzeige** pro Gerät: **Lebendig** (bunte Emojis, runde Formen, warmes Orange) oder **Sachlich** (einfarbige Linien-Icons, klare Kanten, kühle Farben mit Blau als Akzent, Schrift Inter, kompakter Tagesring mit Zahlen daneben). Beide Stile gibt es hell und dunkel |
-| Offline | App-Hülle und letzter Zustand aus dem Cache, Einträge warten in einer Warteschlange |
+| Offline | App-Hülle, letzter Stand und Listen (Zuletzt, Favoriten, Mahlzeiten …) liegen auf dem Gerät. Neue Einträge warten in einer Warteschlange, stehen mit „wartet“ auf Heute und zählen schon mit; das gilt auch, wenn der Server nicht antwortet oder die Anmeldung abgelaufen ist. Suche, KI und Auswertungen brauchen Verbindung |
 
 ## Rezept-Import per Link
 
@@ -335,7 +335,7 @@ Wiederherstellen: Container stoppen, gewünschte Kopie nach `data/fitpath.db` ko
 - **Eine Instanz pro Person.** Jedes verbundene Gerät hat vollen Zugriff: Geräte verwalten, Export, Health-Connect-Geheimnis neu erzeugen. Rollen oder getrennte Konten gibt es nicht. Wer FitPath zu zweit nutzen will, startet zwei Container.
 - **HTTPS macht der Reverse Proxy** (z. B. NPMPlus, Caddy). Dort auch HSTS einschalten. `COOKIE_SECURE` bleibt auf `true`, `PUBLIC_URL` beginnt mit `https://`.
 - **Daten auf dem Server** liegen unverschlüsselt in `data/` (SQLite und tägliche Sicherungen). Auf einem Server, den andere mitbenutzen, oder wenn Sicherungen den Server verlassen: Verschlüsselung auf Ebene von Platte oder Volume.
-- **Daten auf dem Gerät:** Für den Offline-Betrieb merkt sich der Browser den letzten Stand (auch Gewicht) im `localStorage`. **Abmelden** unter **Mehr → Geräte** löscht ihn.
+- **Daten auf dem Gerät:** Für den Offline-Betrieb merkt sich der Browser den letzten Stand (auch Gewicht), die Lebensmittel-Listen und noch nicht übertragene Einträge im `localStorage`. **Abmelden** unter **Mehr → Geräte** überträgt wartende Einträge und löscht Stand und Listen.
 - **Logs** enthalten keine Eingaben: Bei KI-Fehlern stehen nur Statuscode und Fehlertyp drin.
 - Prüfbericht und Stand der Umsetzung: [SECURITY-AUDIT.md](SECURITY-AUDIT.md).
 
