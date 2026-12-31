@@ -48,6 +48,17 @@ const isPoints = () => S.settings.display !== "kcal";
 const unit = () => (isPoints() ? "P" : "kcal");
 function fmtVal(points, kcal) { return isPoints() ? `${num.format(points)} P` : `${num.format(Math.round(kcal))} kcal`; }
 function fmtValZero(zero, points, kcal) { return zero && isPoints() ? `<span class="zero">0 P</span>` : fmtVal(points, kcal); }
+// „1,5× 1 Stück“ als „1,5 Stück“ zeigen; gespeichert bleibt die lange Form, unbekannte Wörter auch
+const PLURAL = { Scheibe: "Scheiben", "Stück": "Stück", EL: "EL", TL: "TL", Handvoll: "Handvoll", Portion: "Portionen", Becher: "Becher", Glas: "Gläser",
+  Tasse: "Tassen", Teller: "Teller", Schale: "Schalen", Rippe: "Rippen", Riegel: "Riegel", Kugel: "Kugeln", Keks: "Kekse", Ei: "Eier", Eigelb: "Eigelb", Eiklar: "Eiklar",
+  Pizza: "Pizzen", "Würstchen": "Würstchen", Bratwurst: "Bratwürste", Apfel: "Äpfel", Birne: "Birnen", Banane: "Bananen", Orange: "Orangen", Mandarine: "Mandarinen",
+  Kiwi: "Kiwis", Tomate: "Tomaten", Paprika: "Paprika", Karotte: "Karotten", Kartoffel: "Kartoffeln", Brezel: "Brezeln" };
+function portionText(p) {
+  const m = /^(\d+(?:,5)?)× 1 ([^\s/]+)( .*)?$/.exec(p || ""), many = m && PLURAL[m[2]];
+  return many ? `${m[1]} ${parseNum(m[1]) < 1 ? m[2] : many}${m[3] || ""}` : p || "";
+}
+// Vorgewählte Portion: beim Teller „normal“ statt „klein“
+const stdPortion = f => (f.portions || [])[f.source === "eatout" && f.portions[1] ? 1 : 0];
 function fmtG(g) { return `${num1.format(g)} g`; }
 // Broteinheiten (12 g KH) oder Kohlenhydrateinheiten (10 g KH), auf halbe Einheiten gerundet.
 // "" wenn aus; 0 nur mit zero = true (Vorschau, Tagessumme).
@@ -783,7 +794,7 @@ function fitsHtml(left) {
   const list = fitList(left);
   if (!list.length) return "";
   return `<div class="card" style="padding:12px 16px"><div class="spread"><h3 style="margin:0">💡 Passt noch</h3><small>für ${esc(MEAL_LABEL[mealNow()])}</small></div>
-    <div class="chips scroll" style="margin-top:8px">${list.map(x => `<button class="chip" data-fit="${x.kind}:${esc(String(x.id))}">${x.kind === "tpl" ? "⭐ " : ""}${esc(shortName(x.name))}${x.kind === "food" ? ` · ${x.portion ? esc(x.portion) : fmtG(x.grams)}` : ""} · ${x.zero && P ? "0 P" : fmtVal(x.points, x.kcal)}</button>`).join("")}</div></div>`;
+    <div class="chips scroll" style="margin-top:8px">${list.map(x => `<button class="chip" data-fit="${x.kind}:${esc(String(x.id))}">${x.kind === "tpl" ? "⭐ " : ""}${esc(shortName(x.name))}${x.kind === "food" ? ` · ${x.portion ? esc(portionText(x.portion)) : fmtG(x.grams)}` : ""} · ${x.zero && P ? "0 P" : fmtVal(x.points, x.kcal)}</button>`).join("")}</div></div>`;
 }
 async function fitAdd(key) {
   const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
@@ -801,7 +812,7 @@ function quickHtml() {
   const r = (S.recent || []).slice(0, 8);
   if (!r.length) return "";
   return `<div class="card" style="padding:12px 16px"><div class="spread"><h3 style="margin:0">⚡ Nochmal</h3><small>für ${esc(MEAL_LABEL[mealNow()])}</small></div>
-    <div class="chips scroll" style="margin-top:8px">${r.map(f => `<button class="chip" data-quick="${f.id}">${esc(shortName(f.name))} · ${f.last_portion ? esc(f.last_portion) : fmtG(f.last_grams)}</button>`).join("")}</div></div>`;
+    <div class="chips scroll" style="margin-top:8px">${r.map(f => `<button class="chip" data-quick="${f.id}">${esc(shortName(f.name))} · ${f.last_portion ? esc(portionText(f.last_portion)) : fmtG(f.last_grams)}</button>`).join("")}</div></div>`;
 }
 function shortName(n) { const s = n.split(",")[0]; return s.length > 26 ? s.slice(0, 25) + "…" : s; }
 
@@ -846,8 +857,8 @@ function openCopy(meal) {
       }
       const sel = items.filter(it => keep.has(it.id));
       $("#cp-items", root).innerHTML = !items.length ? `<li><div class="bd muted">${all ? "An diesem Tag" : `Bei ${esc(MEAL_LABEL[src])}`} nichts erfasst.</div></li>`
-        : sel.length ? sel.map(it => `<li><span class="dot ${it.ampel || "green"}"></span>
-        <div class="bd"><b>${esc(it.name)}</b><div class="meta">${all ? esc(MEAL_LABEL[it.meal]) + " · " : ""}${it.portion ? esc(it.portion) + " · " : ""}${fmtG(it.grams || 0)}</div></div>
+        : sel.length ? sel.map(it => `<li>
+        <div class="bd"><b>${esc(it.name)}</b><div class="meta">${all ? esc(MEAL_LABEL[it.meal]) + " · " : ""}${it.portion ? esc(portionText(it.portion)) + " · " : ""}${fmtG(it.grams || 0)}</div></div>
         <span class="val">${fmtVal(it.points, it.kcal || 0)}</span>
         <button class="btn icon small-icon" data-rm="${esc(it.id)}" aria-label="Rausnehmen">✕</button></li>`).join("")
         : `<li><div class="bd muted">Nichts mehr ausgewählt.</div></li>`;
@@ -923,8 +934,8 @@ async function sendTemplate(t, meal, skip) {
   toast(waitText(ok, `${t.name} erfasst${forDay()}`), 6000, undoAdd(added));
 }
 
-const tplRow = (it, i, btn) => `<li><span class="dot ${it.ampel || "green"}"></span>
-  <div class="bd"><b>${esc(it.name || "")}</b><div class="meta">${it.portion ? esc(it.portion) + " · " : ""}${fmtG(it.grams)}</div></div>
+const tplRow = (it, i, btn) => `<li>
+  <div class="bd"><b>${esc(it.name || "")}</b><div class="meta">${it.portion ? esc(portionText(it.portion)) + " · " : ""}${fmtG(it.grams)}</div></div>
   <span class="val">${fmtVal(it.points || 0, it.kcal || 0)}</span>${btn ? `<button class="btn icon small-icon" data-rm="${i}" aria-label="Rausnehmen">✕</button>` : ""}</li>`;
 
 // Vorschau zum Erfassen: einzelnes diesmal weglassen, dann in die gewählte Mahlzeit übernehmen
@@ -1008,8 +1019,8 @@ function mealHtml(key, label, icon) {
       ${canCopy ? `<button class="btn icon small-icon" data-copy="${key}" aria-label="${label} von einem anderen Tag übernehmen" title="Von einem anderen Tag übernehmen">↺</button>` : ""}
       ${list.length ? `<button class="btn icon small-icon" data-keep="${key}" aria-label="${label} als Mahlzeit merken" title="Als Mahlzeit merken">☆</button>` : ""}
       <button class="btn icon small-icon" data-add="${key}" aria-label="${label} erfassen">+</button></div></div>
-    ${list.length ? `<ul class="list">${list.map(e => tapRow(`data-entry="${esc(e.id)}"`, `<span class="dot ${e.ampel}"></span>
-      <div class="bd"><b>${esc(e.name)}</b><div class="meta">${e.portion ? esc(e.portion) + " · " : ""}${withCU(`${fmtG(e.grams)}${isPoints() ? ` · ${Math.round(e.kcal || 0)} kcal` : ""}`, e.carbs)}${e.pending ? ` <span class="pill warn">wartet</span>` : ""}</div></div>
+    ${list.length ? `<ul class="list">${list.map(e => tapRow(`data-entry="${esc(e.id)}"`, `
+      <div class="bd"><b>${esc(e.name)}</b><div class="meta">${e.portion ? esc(portionText(e.portion)) + " · " : ""}${withCU(`${fmtG(e.grams)}${isPoints() ? ` · ${Math.round(e.kcal || 0)} kcal` : ""}`, e.carbs)}${e.pending ? ` <span class="pill warn">wartet</span>` : ""}</div></div>
       <span class="val">${fmtValZero(e.zero, e.points, e.kcal || 0)}</span>`)).join("")}</ul>`
       : prevHtml(key)}
     ${tpls.length ? `<div class="chips scroll" style="margin-top:8px">${tpls.map(t => `<button class="chip" data-tpl="${esc(t.id)}" data-meal="${key}">⭐ ${esc(t.name)} · ${fmtVal(t.points, t.kcal)}</button>`).join("")}</div>` : ""}</div>`;
@@ -1695,18 +1706,17 @@ function openAdd(meal, query = "") {
       <div class="spread added" id="added" hidden><span></span><button class="btn small" data-close>Fertig</button></div>
       ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal)}
       <div class="row nowrap" style="margin-top:8px"><input type="search" id="q" class="grow" aria-label="Lebensmittel suchen" placeholder="Lebensmittel suchen …" autocomplete="off" enterkeyhint="search">
-        ${S.ai ? `<button class="btn icon" id="ai-text" aria-label="Per Text erfassen">✨</button>` : ""}
-        <button class="btn icon" id="scan" aria-label="Barcode scannen">📷</button></div>
-      ${S.ai && S.settings.ai_photo ? `<button class="btn small block" id="ai-photo" style="margin-top:8px">🍽️ Essen fotografieren, KI schätzt</button>` : ""}
+        ${S.ai ? `<button class="btn" data-new="ai" aria-label="Mit KI erfassen, per Text${S.settings.ai_photo ? " oder Foto" : ""}">✨ KI</button>` : ""}
+        <button class="btn icon" data-new="scan" aria-label="Barcode scannen"><svg class="ic" aria-hidden="true"><use href="/icons.svg#scan-barcode"/></svg></button></div>
     </div>
     <div id="add-tabs"></div>
-    <div id="results"></div>
-    <div class="row nowrap mt"><button class="btn grow" id="recipe">🍲 Gericht anlegen</button><button class="btn grow" id="custom">✏️ Eigenes Lebensmittel</button></div>`, root => {
+    <div id="results"></div>`, root => {
+    const create = `<div class="row nowrap mt"><button class="btn grow" data-new="recipe">🍲 Gericht anlegen</button><button class="btn grow" data-new="custom">✏️ Eigenes Lebensmittel</button></div>`;
     const q = $("#q", root), res = $("#results", root);
     const curMeal = () => chipVal(root, "meal") || meal;
     bindChips(root, group => { if (group === "meal" && !q.value.trim()) showLists(); });
     const showLists = async () => {
-      $("#add-tabs", root).innerHTML = `<div class="tabs wrap">${[["recent", "Zuletzt"], ["favorites", "Favoriten"], ["meals", "⭐ Mahlzeiten"], ["custom", "Eigene"], ["eatout", "🍽️ Auswärts"]]
+      $("#add-tabs", root).innerHTML = `<div class="tabs wrap">${[["recent", "Zuletzt"], ["favorites", "Favoriten"], ["meals", "Mahlzeiten"], ["custom", "Eigene"], ["eatout", "Auswärts"]]
         .map(([k, l]) => `<button data-t="${k}" class="${addTab === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
       $$("[data-t]", root).forEach(b => (b.onclick = () => { addTab = b.dataset.t; showLists(); }));
       if (!lists) {
@@ -1738,25 +1748,32 @@ function openAdd(meal, query = "") {
           : `<div class="empty">Noch keine Mahlzeiten gemerkt. Auf Heute bei einer Mahlzeit mit Einträgen auf ☆ tippen.</div>`;
         return;
       }
-      res.innerHTML = items.length ? foodList(items) : `<div class="empty">${addTab === "recent" ? "Noch nichts gegessen – such oben nach einem Lebensmittel." :
-        addTab === "favorites" ? "Noch keine Favoriten. Tipp beim Erfassen auf ☆." : "Noch keine eigenen Lebensmittel oder gescannten Produkte."}</div>`;
+      res.innerHTML = (addTab === "custom" ? create : "") + (items.length ? foodList(items) : `<div class="empty">${addTab === "recent" ? "Noch nichts gegessen – such oben nach einem Lebensmittel." :
+        addTab === "favorites" ? "Noch keine Favoriten. Tipp beim Erfassen auf ☆." : "Noch keine eigenen Lebensmittel oder gescannten Produkte."}</div>`);
     };
     const runSearch = async () => {
       const term = q.value.trim(), my = ++seq;
       if (!term) { showLists(); return; }
       $("#add-tabs", root).innerHTML = "";
+      const slow = setTimeout(() => { if (my === seq) res.innerHTML = `<div class="empty">Suche …</div>`; }, 400);
+      const brands = api(`/api/foods/brands?q=${encodeURIComponent(term)}`).catch(() => null);
       try {
-        const [hits, marken] = await Promise.all([api(`/api/foods/search?q=${encodeURIComponent(term)}`),
-          api(`/api/foods/brands?q=${encodeURIComponent(term)}`).catch(() => null)]);
+        const hits = await api(`/api/foods/search?q=${encodeURIComponent(term)}`);
+        if (my !== seq) return;
+        clearTimeout(slow);
+        res._hits = hits;
+        // Eigene und BLS-Treffer sofort, Marken kommen nach; viele davon einklappen, damit die Marken nicht weit unten stehen
+        res.innerHTML = (hits.length ? foodList(hits.slice(0, 10)) : "")
+          + (hits.length > 10 ? `<details class="more"><summary>${hits.length - 10} weitere anzeigen</summary>${foodList(hits.slice(10))}</details>` : "")
+          + `<div id="brands"><p class="note">Suche Markenprodukte …</p></div>${create}`;
+        const marken = await brands;
         if (my !== seq) return;
         const wait = marken ? "" : `<p class="note">Markenprodukte sind noch nicht geladen, bitte später noch einmal suchen.</p>`;
-        res._hits = hits;
-        // Eigene und BLS-Treffer zuerst; viele davon einklappen, damit die Marken nicht weit unten stehen
-        const top = marken && marken.length ? 10 : hits.length;
-        res.innerHTML = wait + (hits.length || (marken && marken.length) ? (hits.length ? foodList(hits.slice(0, top)) : "")
-          + (hits.length > top ? `<details class="more"><summary>${hits.length - top} weitere anzeigen</summary>${foodList(hits.slice(top))}</details>` : "")
-          + (marken && marken.length ? `<h3 class="mt">Markenprodukte</h3>${foodList(marken)}` : "") : `<div class="empty">Nichts gefunden. Anders schreiben, scannen oder eigenes anlegen.</div>`);
-      } catch (e) { if (my === seq) res.innerHTML = failBox(e); }
+        if (marken && marken.length) $("#brands", res).innerHTML = `<h3 class="mt">Markenprodukte</h3>${foodList(marken)}`;
+        else if (hits.length) { $("#brands", res).innerHTML = wait; const d = $("details", res); if (d) d.open = true; }
+        else res.innerHTML = `<div class="empty">Nichts zu „${esc(term)}“ gefunden. Anders schreiben oder:</div>${wait}
+          <button class="btn block" data-new="scan">Barcode scannen</button>${S.ai ? `<button class="btn block mt" data-new="ai">✨ Mit KI erfassen</button>` : ""}${create}`;
+      } catch (e) { if (my === seq) res.innerHTML = failBox(e); } finally { clearTimeout(slow); }
     };
     q.oninput = () => { clearTimeout(timer); timer = setTimeout(runSearch, 180); };
     q.onkeydown = e => { if (e.key === "Enter") q.blur(); };       // „Suchen“ auf der Tastatur klappt sie zu
@@ -1776,11 +1793,9 @@ function openAdd(meal, query = "") {
       if (!food) { try { food = await api(`/api/foods/${li.dataset.food}`); } catch (err) { return toast(err.message); } }
       openAmount(food, curMeal());
     };
-    $("#scan", root).onclick = () => openScan(curMeal());
-    $("#ai-text", root) && ($("#ai-text", root).onclick = () => openTextEntry(curMeal(), q.value.trim()));
-    $("#ai-photo", root) && ($("#ai-photo", root).onclick = () => openMealPhoto(curMeal()));
-    $("#recipe", root).onclick = () => openRecipe(null, curMeal());
-    $("#custom", root).onclick = () => openCustom({ name: q.value.trim() }, curMeal());
+    const ways = { scan: () => openScan(curMeal()), ai: () => openTextEntry(curMeal(), q.value.trim()),
+      recipe: () => openRecipe(null, curMeal()), custom: () => openCustom({ name: q.value.trim() }, curMeal()) };
+    root.addEventListener("click", e => { const b = e.target.closest("[data-new]"); if (b) ways[b.dataset.new](); });
     const showAdded = () => {
       const o = overview(); got = got.filter(e => o.entries.some(x => x.id === e.id));      // Rückgängig nimmt sie wieder heraus
       $("#added", root).hidden = !got.length;
@@ -1809,7 +1824,7 @@ function eatoutList(items) {
   let html = "", group = null;
   for (const f of items) {
     if (f.group !== group) { if (group !== null) html += "</ul>"; group = f.group; html += `<h3 class="muted" style="margin:12px 0 4px">${esc(group)}</h3><ul class="list">`; }
-    html += tapRow(`data-food="${f.id}"`, `<span class="dot ${f.ampel}"></span>
+    html += tapRow(`data-food="${f.id}"`, `
       <div class="bd"><b>${f.fav ? "★ " : ""}${esc(f.name)}</b><div class="meta">normal ${num.format(f.normal_g)} g · ${num.format(f.normal_kcal)} kcal</div></div>
       <span class="val">${P ? `${f.normal_points} P` : `${num.format(f.normal_kcal)} kcal`}</span>`);
   }
@@ -1817,9 +1832,12 @@ function eatoutList(items) {
 }
 
 function foodList(items) {
-  return `<ul class="list">${items.map(f => tapRow(f.id ? `data-food="${f.id}"` : `data-code="${esc(f.code)}"`, `<span class="dot ${f.ampel}"></span>
+  return `<ul class="list">${items.map(f => {
+    const std = f.last_grams ? null : stdPortion(f), g = f.last_grams || (std ? std.g : 100);      // Butter: 1 TL statt 100 g
+    return tapRow(f.id ? `data-food="${f.id}"` : `data-code="${esc(f.code)}"`, `
     <div class="bd"><b>${f.fav ? "★ " : ""}${esc(f.name)}</b><div class="meta">${f.brand ? esc(f.brand) + " · " : ""}${Math.round(f.kcal || 0)} kcal/100 g${f.source === "off" && f.id ? " · 📦" : f.source === "custom" ? " · ✏️" : f.source === "recipe" ? " · 🍲 Gericht" : f.source === "eatout" ? " · 🍽️" : ""}</div></div>
-    <span class="val">${fmtValZero(f.zero, pointsFor(f, f.last_grams || 100), (f.kcal || 0) * (f.last_grams || 100) / 100)}<div class="meta" style="font-weight:400">${f.last_grams ? fmtG(f.last_grams) : "je 100 g"}</div></span>`)).join("")}</ul>`;
+    <span class="val">${fmtValZero(f.zero, pointsFor(f, g), (f.kcal || 0) * g / 100)}<div class="meta" style="font-weight:400">${f.last_grams ? fmtG(g) : std ? esc(std.name.replace(/ \(.*/, "")) : "je 100 g"}</div></span>`);
+  }).join("")}</ul>`;
 }
 
 /* ---------- Erfassen: Menge ---------- */
@@ -1828,19 +1846,19 @@ function foodList(items) {
 function openAmount(food, meal, entry = null, back = null, draft = null) {
   const start = draft || entry;
   const portions = [...(food.portions || [])];
-  const def = portions[food.source === "eatout" && portions[1] ? 1 : 0];   // Teller: „normal“ statt „klein“
+  const def = stdPortion(food);
   let grams = start ? start.grams : (food.last_grams || (def ? def.g : 100));
   let portion = start ? start.portion : (food.last_grams ? food.last_portion : (def ? def.name : null));
   let count = 1;
   const multi = portion && /^(\d+(?:,5)?)× (.+)$/.exec(portion);
   if (multi) { count = parseNum(multi[1]); portion = multi[2]; }
   if (portion && !portions.some(p => p.name === portion)) portion = null;
-  const src = { bls: "BLS 4.0", off: "Open Food Facts", custom: "Eigenes", recipe: "Gericht", eatout: "🍽️ Auswärts" }[food.source] || "";
+  const src = { bls: "BLS 4.0", off: "Open Food Facts", custom: "Eigenes", recipe: "Gericht" }[food.source] || "";      // Teller: „Auswärts“ steht in brand
   const time0 = fmtClock(entry && entry.ts ? new Date(entry.ts) : new Date());   // Uhrzeit fürs Fasten
 
   openSheet(`<div class="spread"><h2 style="margin:0">${esc(food.name)}</h2>
       <button class="btn icon small-icon" id="fav" aria-label="Favorit" aria-pressed="${!!food.fav}">${food.fav ? "★" : "☆"}</button></div>
-    <div class="row" style="margin-top:4px"><span class="pill">${esc(src)}</span>${food.brand ? `<span class="pill">${esc(food.brand)}</span>` : ""}
+    <div class="row" style="margin-top:4px">${src ? `<span class="pill">${esc(src)}</span>` : ""}${food.brand ? `<span class="pill">${esc(food.brand)}</span>` : ""}
       <span class="pill"><span class="dot ${food.ampel}"></span>${AMPEL_LABEL[food.ampel]}</span>${food.zero ? `<span class="pill good">0 Punkte</span>` : ""}</div>
     <div class="amount-preview"><div class="big" id="pv"></div><small id="pv2"></small><p id="pv-left"></p></div>
     <div class="nutr" id="nutr"></div>
@@ -1854,9 +1872,9 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
     ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), start ? start.meal : meal, false, "mt")}
     ${entry || S.fasting ? `<div class="grid2 mt">${entry ? `<label class="f"><span>Tag</span><input type="date" id="e-day" value="${start.day}" max="${S.today}"></label>` : ""}
       ${S.fasting ? `<label class="f"><span>Uhrzeit</span>${timeField("e-time", (draft && draft.time) || time0)}</label>` : ""}</div>` : ""}
-    <div class="why" id="why"></div>
+    <details class="more"><summary id="why-q"></summary><div class="why" id="why"></div></details>
     ${food.source === "eatout" ? `<p class="note">Im Zweifel die größere Portion nehmen, Restaurants kochen oft fetter.</p>` : ""}
-    <div class="row nowrap sheet-foot">${entry ? `<button class="btn danger" id="del">Löschen</button><button class="btn" id="dup">Kopieren</button>` : `<button class="btn grow" id="save-more" hidden>Erfassen und weiter</button>`}<button class="btn primary grow" id="save">${entry ? "Speichern" : "Erfassen"}</button></div>
+    <div class="row nowrap sheet-foot">${entry ? `<button class="btn danger" id="del">Löschen</button><button class="btn" id="dup">Als Kopie</button>` : `<button class="btn grow" id="save-more" hidden>Erfassen und weiter</button>`}<button class="btn primary grow" id="save">${entry ? "Speichern" : "Erfassen"}</button></div>
     ${entry ? `<p class="note">Mahlzeit oder Tag ändern verschiebt den Eintrag.</p>` : ""}
     <details class="more mt"><summary>Mehr zu diesem Lebensmittel</summary>
       <label class="switch"><span>Zählt 0 Punkte<br><small class="muted">Gilt ab jetzt immer für dieses Lebensmittel</small></span><input type="checkbox" id="zero" ${food.zero ? "checked" : ""}></label>
@@ -1885,8 +1903,9 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
     const update = () => {
       grams = parseNum(gi.value) || 0;
       const n = scaleFood(food, grams), p = pointsFor(food, grams);
-      $("#pv", root).textContent = isPoints() ? `${p} P` : `${Math.round(n.kcal)} kcal`;
-      $("#pv2", root).textContent = withCU(isPoints() ? `${Math.round(n.kcal)} kcal` : (food.zero ? "0 Punkte" : `${p} Punkte`), n.carbs, true);
+      $("#pv", root).textContent = fmtVal(p, n.kcal);
+      $("#pv2", root).textContent = withCU(isPoints() ? `${num.format(Math.round(n.kcal))} kcal` : `${num.format(p)} ${p === 1 ? "Punkt" : "Punkte"}`, n.carbs, true);
+      $("#why-q", root).textContent = `Warum ${num.format(p)} P?`;
       $("#nutr", root).innerHTML = [["Eiweiß", n.protein], ["Fett", n.fat], ["KH", n.carbs], ["Zucker", n.sugar], ["Ballast.", n.fiber]]
         .map(([l, v]) => `<div><b>${num1.format(v)}</b>${l}</div>`).join("");
       $("#why", root).innerHTML = food.zero ? "0-Punkte-Lebensmittel: frisches Obst und Gemüse zählen nicht." :
@@ -1899,13 +1918,14 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
       for (const b of $$("#save, #save-more", root)) b.disabled = !ok;
       $("#g-bad", root).textContent = ok ? "" : "Menge zwischen 1 und 5000 g eingeben.";
     };
+    const limits = () => { $("#minus", root).disabled = count <= 0.5; $("#plus", root).disabled = count >= 50; };
     const setPortion = (p, c = count) => {
       portion = p ? p.name : null; count = Math.min(Math.max(0.5, c), 50);   // halbe Schritte
-      $("#stepper", root).hidden = !p; $("#cnt", root).textContent = num1.format(count);
+      $("#stepper", root).hidden = !p; $("#cnt", root).textContent = num1.format(count); limits();
       if (p) gi.value = numIn.format(Math.round(p.g * count * 10) / 10);
       markPortion(); update();
     };
-    markPortion(); update(); bindChips(root); bindTimes(root);
+    markPortion(); limits(); update(); bindChips(root); bindTimes(root);
     $("#e-day", root) && ($("#e-day", root).onchange = update);
     $("#save-more", root) && ($("#save-more", root).hidden = !(sheetBack && sheetBack.added));       // aus der Suche geöffnet
     $("#portions") && ($("#portions").onclick = e => {
@@ -2214,8 +2234,17 @@ function openRecipeImport(prop, meal) {
 
 /* ---------- Erfassen per Text (KI) ---------- */
 
+// Meldung bleibt im Blatt stehen, mit dem Weg ohne KI
+function aiFailed(root, e, meal) {
+  const out = $("#t-out", root);
+  out.innerHTML = `<div class="empty" role="alert">${esc(e.message)}<br><button class="btn mt">Stattdessen suchen</button></div>`;
+  $("button", out).onclick = () => { sheetDirty = false; if (sheetBack) history.back(); else openAdd(meal); };
+}
+
 function openTextEntry(meal, preset = "") {
-  openSheet(`<h2>✨ Per Text erfassen</h2>
+  const photo = S.settings.ai_photo;
+  openSheet(`<h2>✨ Mit KI erfassen</h2>
+    ${photo ? `<button class="btn block" id="t-photo">🍽️ Essen fotografieren, KI schätzt</button>` : ""}
     <label class="f"><span>Was hast du gegessen oder getrunken?</span>
       <textarea id="t-text" maxlength="500" placeholder="z. B. 2 Brötchen mit Butter und Gouda, Kaffee mit Milch">${esc(preset)}</textarea></label>
     <button class="btn primary block" id="t-go">Vorschläge holen</button>
@@ -2227,12 +2256,13 @@ function openTextEntry(meal, preset = "") {
       const btn = $("#t-go", root); btn.disabled = true; btn.textContent = "KI denkt nach …";
       let d;
       try { d = await api("/api/ai/parse", { method: "POST", body: { text } }); }
-      catch (e) { btn.disabled = false; btn.textContent = "Vorschläge holen"; return toast(e.message); }
+      catch (e) { btn.disabled = false; btn.textContent = "Vorschläge holen"; return aiFailed(root, e, meal); }
       btn.disabled = false; btn.textContent = "Neu vorschlagen";
       showProposals(root, d, d.meal || meal);
     };
     $("#t-go", root).onclick = go;
-    setTimeout(() => $("#t-text", root).focus(), 250);
+    if (photo) $("#t-photo", root).onclick = () => openMealPhoto(meal);
+    else setTimeout(() => $("#t-text", root).focus(), 250);
   }, true, true);
 }
 
@@ -2279,8 +2309,8 @@ function openMealPhoto(meal) {
       $("#t-out", root).innerHTML = "";
       try {
         const d = await api("/api/ai/meal", { method: "POST", body: { images: [image], plate_cm: cm, hint: $("#m-hint", root).value.trim() } });
-        if (root.contains(again)) showProposals(root, d, meal);      // Blatt inzwischen anders belegt: nichts tun
-      } catch (e) { toast(e.message); }
+        showProposals(root, d, meal);
+      } catch (e) { aiFailed(root, e, meal); }
       buttons.forEach(b => (b.disabled = false)); again.textContent = "Neu schätzen";
     };
     const use = url => {
@@ -2686,13 +2716,13 @@ function shopRow(it) {
   const amount = (g, label) => g ? `${label} ${num.format(g)}&nbsp;g&nbsp;= <strong>${P ? pointsFor(it.food, g) + " P" : Math.round(it.food.kcal * g / 100) + " kcal"}</strong>` : "";
   if (it.status === "found") {
     const f = it.food, extra = [amount(f.serving_g, "Portion"), f.package_g && f.package_g !== f.serving_g ? amount(f.package_g, "Packung") : ""].filter(Boolean).join(" · ");
-    return tapRow(`data-shop="${esc(it.code)}"`, `<span class="dot ${f.ampel}"></span>
+    return tapRow(`data-shop="${esc(it.code)}"`, `
       <div class="bd"><b>${esc(f.name)}</b><div class="meta">${[f.brand ? esc(f.brand) : "", extra].filter(Boolean).join(" · ")}</div></div>
       <span class="val">${fmtValZero(f.zero, f.points_100, f.kcal)}<div class="meta" style="font-weight:400">je 100 g</div></span>`);
   }
   const txt = { loading: "wird gesucht …", queued: "kommt gleich …", unknown: "unbekannt – antippen zum Anlegen",
     offline: "nicht erreichbar – antippen für neuen Versuch", invalid: "Barcode ungültig" }[it.status];
-  return tapRow(`data-shop="${esc(it.code)}"`, `<span class="dot" style="background:var(--card-2)"></span>
+  return tapRow(`data-shop="${esc(it.code)}"`, `
     <div class="bd"><b>${it.name ? esc(it.name) : esc(it.code)}</b><div class="meta">${txt}</div></div>
     <span class="val muted">${it.status === "unknown" ? "?" : it.status === "loading" || it.status === "queued" ? "…" : "!"}</span>`);
 }

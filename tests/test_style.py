@@ -34,8 +34,44 @@ def test_every_emoji_has_icon_or_is_kept():
 
 def test_icons_exist_in_sprite():
     sprite = set(re.findall(r'<symbol id="([a-z0-9-]+)"', (STATIC / "icons.svg").read_text(encoding="utf-8")))
-    names = {v for v in emoji_icon().values() if v}
+    names = {v for v in emoji_icon().values() if v} | set(re.findall(r'icons\.svg#([a-z0-9-]+)"', APP_JS))
     assert names <= sprite, f"fehlen in icons.svg, python tools/icons.py ausführen: {sorted(names - sprite)}"
+
+
+def palettes() -> dict:
+    def tokens(selector):
+        return dict(re.findall(r"(--[a-z0-9-]+):\s*(#[0-9a-f]{6})", re.search(re.escape(selector) + r" \{(.*?)\n\}", CSS, re.S).group(1)))
+    dark, light = tokens("\n:root"), tokens('\n:root[data-theme="light"]')
+    plain, plain_light = tokens('\n:root[data-style="sachlich"]'), tokens('\n:root[data-style="sachlich"][data-theme="light"]')
+    return {"lebendig dunkel": dark, "lebendig hell": {**dark, **light}, "sachlich dunkel": {**dark, **plain},
+            "sachlich hell": {**dark, **light, **plain, **plain_light}}
+
+
+def test_text_and_field_contrast():
+    """WCAG 2.2 AA: Schrift 4,5:1, Feldränder 3:1, in allen vier Farbwelten."""
+    def rgb(h):
+        return [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+
+    def mix(a, b, part):
+        return [x * part + y * (1 - part) for x, y in zip(a, b)]
+
+    def lum(c):
+        return sum(w * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for w, v in zip((.2126, .7152, .0722), (x / 255 for x in c)))
+
+    def ratio(a, b):
+        hi, lo = sorted((lum(a), lum(b)), reverse=True)
+        return (hi + .05) / (lo + .05)
+
+    weak = []
+    for name, hexes in palettes().items():
+        c = {k[2:]: rgb(v) for k, v in hexes.items()}
+        pairs = [("accent-ink", "accent")] + [(k, bg) for k in ("accent", "good", "warn", "bad", "muted") for bg in ("card", "card-2", "bg")] + [("muted", "bg-2")]
+        weak += [f"{name}: {a} auf {b} {ratio(c[a], c[b]):.2f}" for a, b in pairs if ratio(c[a], c[b]) < 4.5]
+        weak += [f"{name}: Abzeichen {k}" for k in ("good", "warn", "bad") if ratio(c[k], mix(c[k], c["card"], .15)) < 4.5]
+        field = mix(c["muted"], c["card"], .75 if "hell" in name else .65)
+        if ratio(field, c["card"]) < 3:
+            weak.append(f"{name}: Feldrand")
+    assert not weak, weak
 
 
 def test_both_styles_define_same_light_tokens():

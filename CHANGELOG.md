@@ -6,6 +6,19 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- „Nichts gefunden“ bietet die nächsten Wege als Knöpfe an: Barcode scannen, mit KI erfassen, Gericht oder eigenes Lebensmittel anlegen.
+- Fällt die KI aus, bleibt die Meldung im Blatt stehen, mit „Stattdessen suchen“.
+
+### Geändert
+- Lesbarkeit: dunkleres Orange in „Lebendig“ hell, kräftigeres Grün, Gelb, Rot und Grau in den hellen Farben, sichtbare Ränder an Eingabefeldern, kleine Schrift mindestens 12 px. Ein Test prüft die Kontraste in beiden Stilen, hell und dunkel.
+- Knöpfe, Chips und Reiter sind mindestens 44 px hoch.
+- Suchblatt aufgeräumt: ein Knopf „✨ KI“ für Text und Foto, ein eigenes Zeichen für den Barcode, Reiter in einer Zeile. „Gericht anlegen“ und „Eigenes Lebensmittel“ stehen im Reiter „Eigene“ und unter den Suchtreffern.
+- Listen ohne Farbpunkte, sie widersprachen oft den Punkten. Die Energiedichte steht weiter mit Erklärung bei der Menge.
+- Listen zeigen die Punkte der üblichen Portion statt für 100 g (Butter: 1 TL).
+- Eigene Treffer erscheinen sofort, Markenprodukte kommen nach.
+- „1,5 Stück“ statt „1,5× 1 Stück“, die Punkte-Formel ist hinter „Warum 4 P?“ eingeklappt, „Kopieren“ heißt „Als Kopie“, − ist bei einer halben Portion gesperrt.
+
 ## [0.43.0] – 2026-12-31
 
 ### Hinzugefügt

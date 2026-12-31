@@ -250,3 +250,18 @@ def test_save_and_continue_reaches_the_kept_search():
       for (const e of ["a", "b"]) { openSheet("Menge"); if (sheetBack.added(e)() !== "neu") return "?"; history.back(); }
       openSheet("Scan"); openSheet("Menge"); const viaScan = !!sheetBack.added; history.back();
       return [got, at(), reloads, viaScan];""") == [["a", "b"], ["Suche", False, 2], 3, True]
+
+
+def test_portions_read_like_german():
+    cases = {"1,5× 1 Stück": "1,5 Stück", "2× 1 Scheibe": "2 Scheiben", "0,5× 1 Scheibe": "0,5 Scheibe", "3× 1 Glas (200 ml)": "3 Gläser (200 ml)",
+             "2× 1 Würfel/Ecke": "2× 1 Würfel/Ecke", "2× Mein Becher": "2× Mein Becher", "2× ½ Scheibe": "2× ½ Scheibe", "1 Scheibe": "1 Scheibe", "": ""}
+    assert js(f"{json.dumps(list(cases))}.map(portionText)") == list(cases.values())
+
+
+def test_list_shows_the_usual_portion_instead_of_100_g():
+    butter = {"kcal": 740, "satfat": 50, "portions": [{"name": "1 TL (5 g)", "g": 5}, {"name": "1 Scheibe", "g": 10}]}
+    row = food_list(butter)
+    assert f'<span class="val">{js(f"pointsFor({json.dumps({**FOOD, **butter})}, 5)")} P<' in row and ">1 TL</div>" in row and "je 100 g" not in row
+    assert ">normal</div>" in food_list({"source": "eatout", "portions": [{"name": "klein", "g": 200}, {"name": "normal", "g": 300}]})
+    assert ">20 g</div>" in food_list({**butter, "last_grams": 20})              # zuletzt gegessene Menge geht vor
+    assert 'class="dot' not in row
