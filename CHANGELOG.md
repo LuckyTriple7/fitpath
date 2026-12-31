@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.39.0] – 2026-12-31
+
 ### Behoben
 - „Zuletzt“ zeigte die Punkte je 100 g neben der zuletzt gegessenen Menge (Lachs 150 g: 4 statt 6 P). Jetzt gehören Punkte und Menge zusammen.
 - Zwei schnelle Tipps auf „Erfassen“ legten den Eintrag doppelt an. Das gilt auch für „Nochmal“, „Passt noch“, „Übernehmen“, gespeicherte Mahlzeiten, Training und Wiegen.
