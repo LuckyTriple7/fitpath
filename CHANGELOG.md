@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.41.0] – 2026-12-31
+
 ### Hinzugefügt
 - Einträge, die noch nicht beim Server sind, stehen auf Heute mit „wartet“ und zählen in Ring, Woche und Tagesrückblick mit. Eine Karte zeigt, wie viele warten, mit „Jetzt übertragen“ oder „Anmelden“.
 - „Zuletzt“, „Favoriten“, „Mahlzeiten“, „Eigene“ und „Auswärts“ gehen auch ohne Verbindung, mit dem Stand vom letzten Mal. Gespeicherte Mahlzeiten lassen sich offline erfassen, wartende Einträge ändern und löschen.
