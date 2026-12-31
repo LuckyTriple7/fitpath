@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.43.0] – 2026-12-31
+
 ### Hinzugefügt
 - „Erfassen und weiter“: speichert und geht zurück zur Suche, gleiche Mahlzeit, leeres Suchfeld. Oben steht, was schon erfasst ist und was übrig bleibt, dazu „Fertig“.
 - Beim Erfassen und Bearbeiten steht unter den Punkten, was danach bleibt: „danach noch 12 P übrig“, „… aus der Wochenreserve“ oder „… über dem Budget“ (in der kcal-Anzeige in kcal).
