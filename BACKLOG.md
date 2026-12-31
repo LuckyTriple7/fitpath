@@ -15,8 +15,7 @@ Doku: [README.md](README.md)
 - Wochenrückblick als Obsidian-Notiz.
 
 ### Erfassen-Blatt nach der Design-Kritik (31.12.2026)
-Paket 1 (falsche und doppelte Daten), 2 (Suche), 3 (Offline und Fehler) und 4 (Blatt und Bedienung) sind erledigt. Reihenfolge der übrigen:
-- **5 Tempo:** mehrere Lebensmittel am Stück, „danach noch X P übrig“, immer mit „Zuletzt“ öffnen, Rückgängig, Tag anzeigen, Tastatur.
+Paket 1 (falsche und doppelte Daten), 2 (Suche), 3 (Offline und Fehler), 4 (Blatt und Bedienung) und 5 (Tempo) sind erledigt. Übrig:
 - **6 Lesbarkeit und Feinschliff:** Kontraste, Tippflächen 44 px, weniger Knöpfe oben. Vorher entscheiden: Orange-Ton und Farbpunkte.
 - Nebenbei gefunden: Heißhunger-SOS meldet offline „+15 XP“, obwohl nichts gespeichert wurde.
 
@@ -75,3 +74,4 @@ Commit-Angaben bis 18.11.2026 beziehen sich auf das frühere Sammel-Repo, aus de
 - **31.12.2026** Erfassen-Blatt, Paket 2: Suche je Wort („gekochtes Ei“, „2 Eier“, „Brokkoli gekocht“), Scheibe für alle Käsesorten, Becher für Joghurt
 - **31.12.2026** Erfassen-Blatt, Paket 3: wartende Einträge auf Heute sichtbar und mitgerechnet, Listen und gespeicherte Mahlzeiten offline, getrennte Meldungen für Netz, Server und Anmeldung, neuer Tag auch ohne Server
 - **31.12.2026** Erfassen-Blatt, Paket 4: ✕ und Escape, „‹ Zurück zur Suche“ (auch Zurück-Taste), Rückfrage vor dem Verwerfen, Zeilen als Knöpfe, Fokus und Beschriftungen für Tastatur und Vorlesen
+- **31.12.2026** Erfassen-Blatt, Paket 5: „Erfassen und weiter“, „danach noch X P übrig“, Rückgängig, Tag nennen, immer „Zuletzt“, Speichern über der Tastatur, Enter speichert

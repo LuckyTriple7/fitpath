@@ -226,3 +226,27 @@ def test_changed_form_asks_before_it_closes():
 def test_rows_are_real_buttons():
     row = food_list({})
     assert '<li class="tap"><button type="button" data-food="1">' in row and row.count("<button") == row.count("</button>") == 1
+
+
+def test_what_is_left_after_this_food():
+    got = offline("""const out = [0, 10, 12, 16].map(n => leftText(n)); curDay = "2026-01-06"; out.push(forDay());
+      SRV = net; curDay = null; await saveEntry(eintrag("a", 100)); out.push(leftText() === leftTextWith(entryOf(lachs, 100).points));
+      S.settings.display = "kcal"; localStorage.removeItem("fp_queue"); out.push(leftText(180.4), leftText(600), forDay()); return out;
+      function leftTextWith(p) { const q = mem.fp_queue; delete mem.fp_queue; const t = leftText(p); mem.fp_queue = q; return t; }""")
+    assert got == ["noch 10 P übrig", "noch 0 P übrig", "2 P aus der Wochenreserve", "6 P über dem Budget", " für Di., 06.01.", True,
+                   "noch 320 kcal übrig", "100 kcal aus der Wochenreserve", ""]
+
+
+def test_undo_removes_what_was_just_added_and_reports_failure():
+    got = offline("""SRV = net; await saveEntry(eintrag("a")); await saveEntry(eintrag("b", 200)); let after = 0; const out = [];
+      await undoAdd(["a"], () => after++)[0].fn(); out.push(queue().map(e => e.id), after, shown);
+      await undoAdd(["alt"])[0].fn(); out.push(shown); return out;""")
+    assert got == [["b"], 1, "", "Keine Verbindung zum Server"]
+
+
+def test_save_and_continue_reaches_the_kept_search():
+    assert sheet("""const got = [];
+      openSheet("Suche", () => keepSheet("Zurück zur Suche", () => reloads++, e => { got.push(e); return () => "neu"; }));
+      for (const e of ["a", "b"]) { openSheet("Menge"); if (sheetBack.added(e)() !== "neu") return "?"; history.back(); }
+      openSheet("Scan"); openSheet("Menge"); const viaScan = !!sheetBack.added; history.back();
+      return [got, at(), reloads, viaScan];""") == [["a", "b"], ["Suche", False, 2], 3, True]

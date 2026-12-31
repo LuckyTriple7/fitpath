@@ -6,6 +6,16 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- „Erfassen und weiter“: speichert und geht zurück zur Suche, gleiche Mahlzeit, leeres Suchfeld. Oben steht, was schon erfasst ist und was übrig bleibt, dazu „Fertig“.
+- Beim Erfassen und Bearbeiten steht unter den Punkten, was danach bleibt: „danach noch 12 P übrig“, „… aus der Wochenreserve“ oder „… über dem Budget“ (in der kcal-Anzeige in kcal).
+- „Rückgängig“ auch nach dem Erfassen über die Suche und nach KI-Vorschlägen.
+- Ist auf Heute ein früherer Tag offen, nennen Suche, Menge und Meldung diesen Tag. Vorher landete der Eintrag dort, ohne dass man es sah.
+
+### Geändert
+- Das Suchblatt öffnet immer mit „Zuletzt“, nicht mehr mit dem Reiter vom letzten Mal, und die Tastatur geht nur noch auf, wenn dort nichts steht.
+- „Erfassen“ und „Speichern“ bleiben beim Scrollen und über der Tastatur sichtbar. Enter im Mengenfeld speichert, Enter im Suchfeld klappt die Tastatur zu.
+
 ## [0.42.0] – 2026-12-31
 
 ### Hinzugefügt

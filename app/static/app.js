@@ -296,6 +296,19 @@ async function deleteEntry(id) {
   drop();
 }
 
+// Knopf „Rückgängig“ für gerade Erfasstes; after: danach noch etwas neu zeichnen
+const undoAdd = (ids, after) => [{ label: "Rückgängig", fn: async () => {
+  for (const id of ids) { try { await deleteEntry(id); } catch (e) { toast(e.message); } }
+  viewToday(); after && after();
+} }];
+// Ist auf Heute ein früherer Tag offen, wird dort eingetragen: überall dazusagen
+const forDay = () => curDay ? ` für ${fmtDay(curDay)}` : "";
+// „noch 12 P übrig“ am angezeigten Tag, wenn add Punkte (oder kcal) dazukommen
+function leftText(add = 0) {
+  const w = overview().week, P = isPoints(), left = Math.round((P ? w.today_left_points : w.today_left_kcal) - add), n = `${num.format(Math.abs(left))} ${unit()}`;
+  return left >= 0 ? `noch ${n} übrig` : `${n} ${-left <= (P ? w.reserve_points : w.reserve_kcal) ? "aus der Wochenreserve" : "über dem Budget"}`;
+}
+
 /* ---------- Sheet ---------- */
 
 /* Ein Blatt über der Seite. Zurück-Taste, Escape und „‹ Zurück“ gehen einen Schritt zurück, ✕ und Danebentippen schließen
@@ -330,16 +343,16 @@ function openSheet(html, onMount, tall = false, ask = false) {
   onMount && onMount(root);
 }
 // Dieses Blatt aufheben: Von Folgeblättern kommt man mit Suchwort, Liste und Position hierher zurück
-function keepSheet(text, onBack) {
+function keepSheet(text, onBack, added = null) {
   sheetReturn = () => {
     const body = $("#sheet-body"), root = body.firstElementChild, top = body.scrollTop, focus = document.activeElement;
     const title = $("#sheet-title").textContent, tall = $(".sheet-panel").classList.contains("tall");
-    return { text, go: () => {
+    return { text, added, go: () => {
       openSheet(`<h2>${esc(title)}</h2>`, null, tall);
       body.replaceChildren(root);
       body.scrollTop = top;
       focus.focus({ preventScroll: true });
-      keepSheet(text, onBack);
+      keepSheet(text, onBack, added);
       onBack();
     } };
   };
@@ -781,7 +794,7 @@ async function fitAdd(key) {
   const ok = await saveEntry(e);
   if (!ok) return;
   viewToday();
-  toast(waitText(ok, `${shortName(x.name)} erfasst`), 6000, [{ label: "Rückgängig", fn: async () => { await deleteEntry(e.id); viewToday(); } }]);
+  toast(waitText(ok, `${shortName(x.name)} erfasst`), 6000, undoAdd([e.id]));
 }
 
 function quickHtml() {
@@ -799,7 +812,7 @@ async function quickAdd(foodId) {
   const ok = await saveEntry(e);
   if (!ok) return;
   viewToday();
-  toast(waitText(ok, `${shortName(f.name)} erfasst`), 6000, [{ label: "Rückgängig", fn: async () => { await deleteEntry(e.id); viewToday(); } }]);
+  toast(waitText(ok, `${shortName(f.name)} erfasst${forDay()}`), 6000, undoAdd([e.id]));
 }
 
 function prevHtml(key) {
@@ -888,10 +901,7 @@ async function sendCopy(meal, { from, src, ids }) {
   const added = S.overview.entries.filter(e => !before.has(e.id)).map(e => e.id);
   const when = from === o.prev_day ? "gestern" : fmtDay(from);
   vibrate(30); lists = null; viewToday();
-  toast(src === "all" ? `Einträge von ${when} übernommen` : `${MEAL_LABEL[src]} von ${when} übernommen`, 6000, [{ label: "Rückgängig", fn: async () => {
-    for (const id of added) { try { await deleteEntry(id); } catch (_) { /* weiter */ } }
-    viewToday();
-  } }]);
+  toast(src === "all" ? `Einträge von ${when} übernommen` : `${MEAL_LABEL[src]} von ${when} übernommen`, 6000, undoAdd(added));
 }
 
 /* ---------- Gespeicherte Mahlzeiten ---------- */
@@ -910,10 +920,7 @@ async function sendTemplate(t, meal, skip) {
     if (!(ok = enqueue(items))) return;
   }
   vibrate(30); viewToday();
-  toast(waitText(ok, `${t.name} erfasst`), 6000, [{ label: "Rückgängig", fn: async () => {
-    for (const id of added) { try { await deleteEntry(id); } catch (_) { /* weiter */ } }
-    viewToday();
-  } }]);
+  toast(waitText(ok, `${t.name} erfasst${forDay()}`), 6000, undoAdd(added));
 }
 
 const tplRow = (it, i, btn) => `<li><span class="dot ${it.ampel || "green"}"></span>
@@ -1673,7 +1680,6 @@ function cravingHtml(c) {
 /* ---------- Erfassen: Suche ---------- */
 
 let lists = null, listsOld = "";   // listsOld: Grund, warum lists nur der gespeicherte Stand vom letzten Mal ist
-let addTab = "recent";
 
 // Lebensmittel, die schon auf dem Gerät liegen, zuerst mit der Menge dieser Mahlzeit
 function localFood(id, meal) {
@@ -1683,9 +1689,10 @@ function localFood(id, meal) {
 const failBox = e => `<div class="empty">${esc(e.message)}<br><button class="btn small mt" data-retry>${e instanceof AuthError ? "Anmelden" : "Erneut versuchen"}</button></div>`;
 
 function openAdd(meal, query = "") {
-  let timer = null, seq = 0;
+  let timer = null, seq = 0, addTab = "recent", got = [], fresh = false;      // got: in diesem Blatt schon erfasst
   if (listsOld) lists = null;
-  openSheet(`<h2>Lebensmittel erfassen</h2><div class="sheet-search">
+  openSheet(`<h2>${curDay ? `Erfassen${forDay()}` : "Lebensmittel erfassen"}</h2><div class="sheet-search">
+      <div class="spread added" id="added" hidden><span></span><button class="btn small" data-close>Fertig</button></div>
       ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), meal)}
       <div class="row nowrap" style="margin-top:8px"><input type="search" id="q" class="grow" aria-label="Lebensmittel suchen" placeholder="Lebensmittel suchen …" autocomplete="off" enterkeyhint="search">
         ${S.ai ? `<button class="btn icon" id="ai-text" aria-label="Per Text erfassen">✨</button>` : ""}
@@ -1752,6 +1759,7 @@ function openAdd(meal, query = "") {
       } catch (e) { if (my === seq) res.innerHTML = failBox(e); }
     };
     q.oninput = () => { clearTimeout(timer); timer = setTimeout(runSearch, 180); };
+    q.onkeydown = e => { if (e.key === "Enter") q.blur(); };       // „Suchen“ auf der Tastatur klappt sie zu
     res.onclick = async e => {
       if (e.target.closest("[data-retry]")) return loggedOut ? goLogin() : runSearch();
       const tp = e.target.closest("[data-tpl-open]");
@@ -1773,9 +1781,24 @@ function openAdd(meal, query = "") {
     $("#ai-photo", root) && ($("#ai-photo", root).onclick = () => openMealPhoto(curMeal()));
     $("#recipe", root).onclick = () => openRecipe(null, curMeal());
     $("#custom", root).onclick = () => openCustom({ name: q.value.trim() }, curMeal());
-    if (query) { q.value = query; runSearch(); } else showLists();
-    keepSheet("Zurück zur Suche", () => { if (!lists) runSearch(); });       // lists fehlt: inzwischen etwas geändert
-    setTimeout(() => q.focus(), 250);
+    const showAdded = () => {
+      const o = overview(); got = got.filter(e => o.entries.some(x => x.id === e.id));      // Rückgängig nimmt sie wieder heraus
+      $("#added", root).hidden = !got.length;
+      $("#added span", root).textContent = `✓ ${got.map(e => shortName(e.name)).join(", ")} · ${leftText()}`;
+    };
+    // Tastatur nur, wenn es unter „Zuletzt“ nichts zum Antippen gibt, sonst verdeckt sie die Liste
+    if (query) { q.value = query; runSearch(); } else showLists().then(() => { if (lists && !(lists.recent || []).length) q.focus(); });
+    keepSheet("Zurück zur Suche", () => {
+      if (fresh) { $("#sheet-body").scrollTop = 0; $(".sheet-panel").focus({ preventScroll: true }); }
+      if (fresh || !lists) runSearch();              // lists fehlt: inzwischen etwas geändert
+      fresh = false;
+    }, e => {                                        // „Erfassen und weiter“: nächstes Lebensmittel, gleiche Mahlzeit
+      got.push(e); fresh = true; q.value = ""; addTab = "recent";
+      const g = root.querySelector('[data-group="meal"]');
+      $$(".chip", g).forEach(c => c.classList.toggle("on", c.dataset.val === e.meal));
+      showAdded();
+      return showAdded;
+    });
   }, true);
 }
 
@@ -1819,13 +1842,13 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
       <button class="btn icon small-icon" id="fav" aria-label="Favorit" aria-pressed="${!!food.fav}">${food.fav ? "★" : "☆"}</button></div>
     <div class="row" style="margin-top:4px"><span class="pill">${esc(src)}</span>${food.brand ? `<span class="pill">${esc(food.brand)}</span>` : ""}
       <span class="pill"><span class="dot ${food.ampel}"></span>${AMPEL_LABEL[food.ampel]}</span>${food.zero ? `<span class="pill good">0 Punkte</span>` : ""}</div>
-    <div class="amount-preview"><div class="big" id="pv"></div><small id="pv2"></small></div>
+    <div class="amount-preview"><div class="big" id="pv"></div><small id="pv2"></small><p id="pv-left"></p></div>
     <div class="nutr" id="nutr"></div>
     ${portions.length ? `<div class="chips" id="portions">${portions.map((p, i) => `<button class="chip" data-p="${i}">${esc(p.name)}</button>`).join("")}
       <button class="chip" data-p="g">Gramm</button></div>` : ""}
     <div class="row nowrap mt">
       <div class="stepper" id="stepper" ${portion ? "" : "hidden"}><button class="btn icon small-icon" id="minus" aria-label="Eine halbe Portion weniger">−</button><b id="cnt" role="status">${num1.format(count)}</b><button class="btn icon small-icon" id="plus" aria-label="Eine halbe Portion mehr">+</button></div>
-      <label class="grow" style="display:block">${decField('class="big" id="grams" aria-label="Menge in Gramm" aria-describedby="g-bad"', numIn.format(grams))}</label>
+      <label class="grow" style="display:block">${decField('class="big" id="grams" aria-label="Menge in Gramm" aria-describedby="g-bad" enterkeyhint="done"', numIn.format(grams))}</label>
       <span class="muted">g</span></div>
     <p class="note" id="g-bad" role="status"></p>
     ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), start ? start.meal : meal, false, "mt")}
@@ -1833,7 +1856,7 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
       ${S.fasting ? `<label class="f"><span>Uhrzeit</span>${timeField("e-time", (draft && draft.time) || time0)}</label>` : ""}</div>` : ""}
     <div class="why" id="why"></div>
     ${food.source === "eatout" ? `<p class="note">Im Zweifel die größere Portion nehmen, Restaurants kochen oft fetter.</p>` : ""}
-    <div class="row nowrap mt">${entry ? `<button class="btn danger" id="del">Löschen</button><button class="btn" id="dup">Kopieren</button>` : ""}<button class="btn primary grow" id="save">${entry ? "Speichern" : "Erfassen"}</button></div>
+    <div class="row nowrap sheet-foot">${entry ? `<button class="btn danger" id="del">Löschen</button><button class="btn" id="dup">Kopieren</button>` : `<button class="btn grow" id="save-more" hidden>Erfassen und weiter</button>`}<button class="btn primary grow" id="save">${entry ? "Speichern" : "Erfassen"}</button></div>
     ${entry ? `<p class="note">Mahlzeit oder Tag ändern verschiebt den Eintrag.</p>` : ""}
     <details class="more mt"><summary>Mehr zu diesem Lebensmittel</summary>
       <label class="switch"><span>Zählt 0 Punkte<br><small class="muted">Gilt ab jetzt immer für dieses Lebensmittel</small></span><input type="checkbox" id="zero" ${food.zero ? "checked" : ""}></label>
@@ -1855,6 +1878,10 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
     }
     const markPortion = () => $$("#portions .chip", root).forEach(c => c.classList.toggle("on",
       c.dataset.p === "g" ? !portion : portions[+c.dataset.p] && portions[+c.dataset.p].name === portion));
+    const target = () => {   // Tag aus dem Feld, nie in der Zukunft
+      const d = $("#e-day", root) && $("#e-day", root).value;
+      return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= S.today ? d : (entry ? entry.day : (curDay || S.today));
+    };
     const update = () => {
       grams = parseNum(gi.value) || 0;
       const n = scaleFood(food, grams), p = pointsFor(food, grams);
@@ -1865,8 +1892,12 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
       $("#why", root).innerHTML = food.zero ? "0-Punkte-Lebensmittel: frisches Obst und Gemüse zählen nicht." :
         food.pts_100 != null ? "Gericht: Punkte aus den Zutaten, 0-Punkte-Zutaten (Gemüse, Obst) zählen nicht mit." :
         `So entstehen die Punkte: ${num1.format(n.kcal / F.kcal)} (kcal) + ${num1.format(n.satfat / F.satfat)} (ges. Fett) + ${num1.format(n.sugar / F.sugar)} (Zucker)${n.alcohol ? ` + ${num1.format(n.alcohol / F.alcohol)} (Alkohol)` : ""} − ${num1.format(n.protein / F.protein)} (Eiweiß) − ${num1.format(n.fiber / F.fiber)} (Ballaststoffe)`;
-      const ok = grams > 0 && grams <= 5000;
-      $("#save", root).disabled = !ok; $("#g-bad", root).textContent = ok ? "" : "Menge zwischen 1 und 5000 g eingeben.";
+      const ok = grams > 0 && grams <= 5000, shown = S.overview.day, val = x => isPoints() ? x.points || 0 : x.kcal || 0;
+      // Rest nur für den angezeigten Tag bekannt; beim Bearbeiten fällt der alte Wert weg
+      $("#pv-left", root).textContent = ok && target() === shown
+        ? `${curDay ? `${fmtDay(curDay)}: ` : ""}danach ${leftText(val({ points: p, kcal: n.kcal }) - (entry && entry.day === shown ? val(entry) : 0))}` : "";
+      for (const b of $$("#save, #save-more", root)) b.disabled = !ok;
+      $("#g-bad", root).textContent = ok ? "" : "Menge zwischen 1 und 5000 g eingeben.";
     };
     const setPortion = (p, c = count) => {
       portion = p ? p.name : null; count = Math.min(Math.max(0.5, c), 50);   // halbe Schritte
@@ -1875,6 +1906,8 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
       markPortion(); update();
     };
     markPortion(); update(); bindChips(root); bindTimes(root);
+    $("#e-day", root) && ($("#e-day", root).onchange = update);
+    $("#save-more", root) && ($("#save-more", root).hidden = !(sheetBack && sheetBack.added));       // aus der Suche geöffnet
     $("#portions") && ($("#portions").onclick = e => {
       const c = e.target.closest("[data-p]"); if (!c) return;
       if (c.dataset.p === "g") { setPortion(null); gi.focus(); gi.select(); } else setPortion(portions[+c.dataset.p], 1);
@@ -1882,10 +1915,6 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
     $("#minus", root).onclick = () => { const p = portions.find(x => x.name === portion); if (p) setPortion(p, count - 0.5); };
     $("#plus", root).onclick = () => { const p = portions.find(x => x.name === portion); if (p) setPortion(p, count + 0.5); };
     gi.oninput = () => { if (portion) { portion = null; $("#stepper", root).hidden = true; markPortion(); } update(); };
-    const target = () => {   // Tag aus dem Feld, nie in der Zukunft
-      const d = $("#e-day", root) && $("#e-day", root).value;
-      return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= S.today ? d : (entry ? entry.day : (curDay || S.today));
-    };
     const label = () => portion ? (count !== 1 ? `${num1.format(count)}× ${portion}` : portion) : null;
     const current = () => {
       const t = $("#e-time", root);
@@ -1900,21 +1929,27 @@ function openAmount(food, meal, entry = null, back = null, draft = null) {
       if (hm !== time0) e.ts = new Date(`${e.day}T${hm}:00`).toISOString();
       return e;
     };
-    $("#save", root).onclick = async () => {
+    const save = async more => {
       const e = withTime({ ...entryOf(food, grams), id: entry ? entry.id : uuid(), food_id: food.id, grams, portion: label(), meal: chipVal(root, "meal") || meal, day: target() });
       const ok = e && await saveEntry(e);
       if (!ok) return;
       vibrate(30); if (ok === true) lists = null;
-      closeSheet();
+      const next = more && root.isConnected && !$("#sheet").hidden && sheetBack;      // Blatt inzwischen zu: nur melden
+      const redraw = next && next.added(e);
+      if (next) history.back(); else if (root.isConnected) closeSheet();
       if (entry && e.day !== entry.day) {
         await shownDayAgain(); viewToday();
         toast(waitText(ok, `Auf ${fmtDay(e.day)} · ${MEAL_LABEL[e.meal]} verschoben`), 6000, [{ label: "Anzeigen", fn: () => goDay(e.day) }]);
       } else {
         viewToday();
-        toast(waitText(ok, !entry ? `${shortName(food.name)} erfasst` : e.meal !== entry.meal ? `Nach ${MEAL_LABEL[e.meal]} verschoben` : "Gespeichert"));
+        if (entry) toast(waitText(ok, e.meal !== entry.meal ? `Nach ${MEAL_LABEL[e.meal]} verschoben` : "Gespeichert"));
+        else toast(waitText(ok, `${shortName(food.name)} erfasst${forDay()}`), 6000, undoAdd([e.id], redraw));
       }
       if (back) back();
     };
+    $("#save", root).onclick = () => save(false);
+    $("#save-more", root) && ($("#save-more", root).onclick = () => save(true));
+    gi.onkeydown = e => { if (e.key === "Enter" && !$("#save", root).disabled) save(false); };
     $("#dup", root) && ($("#dup", root).onclick = async () => {
       const e = withTime({ ...entryOf(food, grams), id: uuid(), food_id: food.id, grams, portion: label(), meal: chipVal(root, "meal") || meal, day: target() });
       const ok = e && await saveEntry(e);
@@ -2318,7 +2353,7 @@ function showProposals(root, d, meal) {
     try { await api("/api/log", { method: "POST", body: list }); await loadState(); }
     catch (e) { btn.disabled = false; return toast(e.message); }
     vibrate(30); lists = null; closeSheet(); viewToday();
-    toast(`${list.length} ${list.length === 1 ? "Eintrag" : "Einträge"} erfasst`);
+    toast(`${list.length} ${list.length === 1 ? "Eintrag" : "Einträge"} erfasst${forDay()}`, 6000, undoAdd(list.map(e => e.id)));
   };
 }
 
