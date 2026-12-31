@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.40.0] – 2026-12-31
+
 ### Behoben
 - Suche mit mehreren Wörtern: „ei gekocht“ fand Nudeln statt Eier, „gekochtes Ei“, „Brokkoli gekocht“ und „fettarme Milch“ fanden nichts. Synonyme und Grundformen gelten jetzt für jedes einzelne Wort.
 - Eine Menge vor dem Namen stört die Suche nicht mehr („2 Eier“, „200 g Quark“, „3 Scheiben Brot“).
