@@ -14,6 +14,14 @@ Doku: [README.md](README.md)
 - Zeile im Hermes-Morgenbericht („Trend 93,5 kg, gestern 38/43 P“).
 - Wochenrückblick als Obsidian-Notiz.
 
+### Erfassen-Blatt nach der Design-Kritik (31.12.2026)
+Paket 1 (falsche und doppelte Daten) ist erledigt. Reihenfolge der übrigen:
+- **2 Suche:** „ei gekocht“ findet Nudeln (Synonyme je Wort), Scheibe für Gouda, Becher für Joghurt.
+- **3 Offline und Fehler:** wartende Einträge auf Heute zeigen, Listen auf dem Gerät, gespeicherte Mahlzeiten offline, klare Meldungen bei Serverfehler und abgelaufener Anmeldung.
+- **4 Blatt und Bedienung:** Zeilen als Knöpfe, Schließen, Zurück zur Suche, Fokus, Beschriftungen, Rückfrage vor dem Verwerfen.
+- **5 Tempo:** mehrere Lebensmittel am Stück, „danach noch X P übrig“, immer mit „Zuletzt“ öffnen, Rückgängig, Tag anzeigen, Tastatur.
+- **6 Lesbarkeit und Feinschliff:** Kontraste, Tippflächen 44 px, weniger Knöpfe oben. Vorher entscheiden: Orange-Ton und Farbpunkte.
+
 ### Aus dem Vergleich mit anderen Apps (20.11.2026)
 Verglichen mit WW, Yazio, MyFitnessPal, Lose It!, FDDB, Noom, MacroFactor. Grob nach Nutzen sortiert.
 - **Vorausplanen** (WW): bis 7 Tage voraus eintragen (heute sperrt „›“ die Zukunft). Geplante Einträge zählen sofort im Ring des Tages, gestrichelt mit „geplant“, am Tag freiwillig mit ✓ bestätigen, um Mitternacht automatisch. Abend-Check nennt offene geplante Einträge; Mittags-Erinnerung ignoriert sie; Wochenreserve, Serie, XP erst nach dem Tag; „Echter Bedarf“ nur Tage ohne offene geplante Einträge. Dazu „Passt noch“ an geplanten Tagen immer zeigen. „Was passt noch?“ ist erledigt (0.22.0).
@@ -65,3 +73,4 @@ Commit-Angaben bis 18.11.2026 beziehen sich auf das frühere Sammel-Repo, aus de
 - **26.11.2026** Intervallfasten 14:10, 16:8, 18:6: Karte auf Heute, Uhrzeit je Eintrag, Erinnerungen ans Fenster, Statistik
 - **22.12.2026** Essen vom Foto schätzen (Schalter, Standard aus) mit Teller-Durchmesser als Maßstab, kcal-Spanne und Korrektur aller Mengen
 - **22.12.2026** Markenprodukte in der Suche: wöchentlicher Auszug aus Open Food Facts (Deutschland, 221.007 Produkte, gebaut auf GitHub), Suche auf dem eigenen Server, auch bei Zutaten im Gericht und in den KI-Vorschlägen. Dazu KI-Kosten (heute, Monat, gesamt) und Update-Anzeige (0.36.0).
+- **31.12.2026** Erfassen-Blatt, Paket 1: Punkte passend zur Menge, kein doppelter Eintrag bei Doppeltipp, Eintrag bleibt beim Bearbeiten der Nährwerte erhalten, Tausenderpunkt, Eigelb und Eiklar

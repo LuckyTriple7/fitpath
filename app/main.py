@@ -623,7 +623,8 @@ def _upsert_entry(conn, e: dict) -> None:
         "INSERT INTO food_log (id, ts, day, meal, food_id, name, grams, portion, kcal, protein, fat, satfat, carbs, sugar, "
         "fiber, alcohol, salt, zero, points_raw, created) VALUES (:id, :ts, :day, :meal, :food_id, :name, :grams, :portion, "
         ":kcal, :protein, :fat, :satfat, :carbs, :sugar, :fiber, :alcohol, :salt, :zero, :points_raw, :created) "
-        "ON CONFLICT(id) DO UPDATE SET day = excluded.day, meal = excluded.meal, grams = excluded.grams, "
+        "ON CONFLICT(id) DO UPDATE SET food_id = excluded.food_id, name = excluded.name, day = excluded.day, "
+        "meal = excluded.meal, grams = excluded.grams, "
         "portion = excluded.portion, kcal = excluded.kcal, protein = excluded.protein, fat = excluded.fat, "
         "satfat = excluded.satfat, carbs = excluded.carbs, sugar = excluded.sugar, fiber = excluded.fiber, "
         "alcohol = excluded.alcohol, salt = excluded.salt, zero = excluded.zero, points_raw = excluded.points_raw",

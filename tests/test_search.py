@@ -53,3 +53,9 @@ def test_search_robust_but_unchanged():
     assert top("Kaese")["name"] == top("Käse")["name"]
     assert top("Brötch")["name"] == top("Brötchen")["name"]
     assert top("pizza")["name"].startswith("Pizza")
+
+
+def test_egg_parts_are_not_whole_eggs():
+    assert top("hühnerei gekocht")["portions"][0] == {"name": "1 Ei (M)", "g": 55}
+    for q, name, g in (("hühnerei eigelb, roh", "1 Eigelb", 17), ("hühnerei eiklar, gekocht", "1 Eiklar", 38)):
+        assert top(q)["portions"] == [{"name": name, "g": g}]

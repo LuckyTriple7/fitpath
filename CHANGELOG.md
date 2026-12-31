@@ -6,6 +6,15 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+### Behoben
+- „Zuletzt“ zeigte die Punkte je 100 g neben der zuletzt gegessenen Menge (Lachs 150 g: 4 statt 6 P). Jetzt gehören Punkte und Menge zusammen.
+- Zwei schnelle Tipps auf „Erfassen“ legten den Eintrag doppelt an. Das gilt auch für „Nochmal“, „Passt noch“, „Übernehmen“, gespeicherte Mahlzeiten, Training und Wiegen.
+- Nährwerte oder Gericht aus einem Eintrag heraus bearbeiten: Der Eintrag bleibt derselbe, Menge, Mahlzeit und Tag bleiben erhalten. Vorher entstand beim Weitertippen ein zweiter.
+- „Portion merken“ setzt die Menge nicht mehr zurück und wählt die neue Portion gleich aus.
+- „1.500“ wird als 1500 gelesen, nicht als 1,5. Eingaben wie „1/2“ oder „12abc“ gelten nicht mehr als Zahl.
+- Eigelb und Eiklar haben eigene Portionen (17 g und 38 g), vorher zählte ein Eigelb wie ein ganzes Ei.
+- Mit kcal-Anzeige stand bei 0-Punkte-Lebensmitteln „0 P“ und bei anderen in der Liste gar kein Wert. Jetzt stehen überall kcal.
+
 ## [0.38.1] – 2026-12-22
 
 ### Behoben

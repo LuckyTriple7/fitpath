@@ -167,3 +167,14 @@ def test_pairing_limits():
         auth._pair_cleanup(conn)
         assert conn.execute("SELECT COUNT(*) FROM pair_requests").fetchone()[0] == 0
     c.__exit__(None, None, None)
+
+
+def test_edited_entry_takes_over_corrected_food():
+    """Nährwerte eines gescannten Produkts korrigieren legt ein eigenes Lebensmittel an; der Eintrag wechselt mit."""
+    c = client()
+    make = lambda name, kcal: c.post("/api/foods", headers=H, json={"name": name, "kcal": kcal}).json()["id"]
+    old, new = make("Riegel alt", 100), make("Riegel korrigiert", 400)
+    c.post("/api/log", headers=H, json={"id": "swap", "food_id": old, "grams": 50, "meal": "snack"})
+    entries = c.post("/api/log", headers=H, json={"id": "swap", "food_id": new, "grams": 50, "meal": "snack"}).json()["overview"]["entries"]
+    e = [x for x in entries if x["id"] == "swap"]
+    assert len(e) == 1 and (e[0]["food_id"], e[0]["name"], e[0]["kcal"]) == (new, "Riegel korrigiert", 200)

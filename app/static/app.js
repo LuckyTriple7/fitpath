@@ -47,6 +47,7 @@ const pad = n => String(n).padStart(2, "0");
 const isPoints = () => S.settings.display !== "kcal";
 const unit = () => (isPoints() ? "P" : "kcal");
 function fmtVal(points, kcal) { return isPoints() ? `${num.format(points)} P` : `${num.format(Math.round(kcal))} kcal`; }
+function fmtValZero(zero, points, kcal) { return zero && isPoints() ? `<span class="zero">0 P</span>` : fmtVal(points, kcal); }
 function fmtG(g) { return `${num1.format(g)} g`; }
 // Broteinheiten (12 g KH) oder Kohlenhydrateinheiten (10 g KH), auf halbe Einheiten gerundet.
 // "" wenn aus; 0 nur mit zero = true (Vorschau, Tagessumme).
@@ -82,7 +83,13 @@ function mealNow() {
   if (h < 22) return "abend";
   return "snack";
 }
-function parseNum(v) { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; }
+// Eingaben auf Deutsch: „1.500“ ist 1500, „1,5“ und „1.5“ sind 1,5; „1/2“ und „12abc“ sind keine Zahl
+function parseNum(v) {
+  let s = String(v ?? "").trim().replace(/\s*g$/i, "");
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(s)) s = s.replace(/\./g, "");
+  s = s.replace(",", ".");
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(s) ? parseFloat(s) : null;
+}
 
 /* Uhrzeiten immer 24 Stunden (HH:MM). <input type="time"> folgt der Sprache des Browsers
    und zeigt in einem englischen Browser AM/PM – deshalb ein eigenes Textfeld. */
@@ -196,7 +203,15 @@ async function flushQueue() {
     store("fp_queue", []);
   } catch (_) { /* später erneut */ }
 }
-async function saveEntry(e) {
+// Doppeltipp: Läuft derselbe Schreibvorgang schon, passiert beim zweiten Tipp nichts (Ergebnis undefined)
+const running = new Set();
+async function once(key, fn) {
+  if (running.has(key)) return;
+  running.add(key);
+  try { return await fn(); } finally { running.delete(key); }
+}
+const saveEntry = e => once(JSON.stringify(["entry", e.food_id, e.grams, e.portion, e.meal, e.day]), () => sendEntry(e));
+async function sendEntry(e) {
   e.id = e.id || uuid();
   try {
     S = await api("/api/log", { method: "POST", body: e });
@@ -716,7 +731,8 @@ function openCopy(meal) {
   });
 }
 
-async function copyMeal(meal, { from, src, ids }) {
+const copyMeal = (meal, sel) => once(`copy:${meal}`, () => sendCopy(meal, sel));
+async function sendCopy(meal, { from, src, ids }) {
   const o = S.overview, before = new Set(o.entries.map(e => e.id));
   const body = { from, to: o.day };
   if (src !== "all") Object.assign(body, { meal: src, to_meal: meal });
@@ -736,7 +752,8 @@ async function copyMeal(meal, { from, src, ids }) {
 
 const TPL_NAME = { fruehstueck: "Mein Frühstück", mittag: "Mein Mittagessen", abend: "Mein Abendessen", snack: "Mein Snack" };
 
-async function logTemplate(t, meal, skip = []) {
+const logTemplate = (t, meal, skip = []) => once(`tpl:${t.id}:${meal}`, () => sendTemplate(t, meal, skip));
+async function sendTemplate(t, meal, skip) {
   let r;
   try { r = await api(`/api/templates/${encodeURIComponent(t.id)}/log`, { method: "POST", body: { meal, day: curDay || S.today, skip } }); }
   catch (e) { return toast(e.message); }
@@ -835,7 +852,7 @@ function mealHtml(key, label, icon) {
       <button class="btn icon small-icon" data-add="${key}" aria-label="${label} erfassen">+</button></div></div>
     ${list.length ? `<ul class="list">${list.map(e => `<li class="tap" data-entry="${esc(e.id)}"><span class="dot ${e.ampel}"></span>
       <div class="bd"><b>${esc(e.name)}</b><div class="meta">${e.portion ? esc(e.portion) + " · " : ""}${withCU(`${fmtG(e.grams)}${isPoints() ? ` · ${Math.round(e.kcal || 0)} kcal` : ""}`, e.carbs)}</div></div>
-      <span class="val">${e.zero ? `<span class="zero">0 P</span>` : fmtVal(e.points, e.kcal || 0)}</span></li>`).join("")}</ul>`
+      <span class="val">${fmtValZero(e.zero, e.points, e.kcal || 0)}</span></li>`).join("")}</ul>`
       : prevHtml(key)}
     ${tpls.length ? `<div class="chips scroll" style="margin-top:8px">${tpls.map(t => `<button class="chip" data-tpl="${esc(t.id)}" data-meal="${key}">⭐ ${esc(t.name)} · ${fmtVal(t.points, t.kcal)}</button>`).join("")}</div>` : ""}</div>`;
 }
@@ -1110,7 +1127,7 @@ function openWorkout(w = null) {
     bindChips(root, g => { if (g === "quick") $("#t-min", root).value = chipVal(root, "quick"); update(); });
     $("#t-min", root) && ($("#t-min", root).oninput = () => { $$('[data-group="quick"] .chip', root).forEach(c => c.classList.remove("on")); update(); });
     update();
-    $("#t-save", root).onclick = async () => {
+    $("#t-save", root).onclick = () => once("workout", async () => {
       const body = { kind: chipVal(root, "kind"), intensity: chipVal(root, "inten") };
       if (!hc) body.minutes = minutes();
       try {
@@ -1120,7 +1137,7 @@ function openWorkout(w = null) {
       store("fp_sport", body.kind);
       vibrate(30); closeSheet(); viewToday();
       toast(w ? "Gespeichert" : "Training eingetragen");
-    };
+    });
     $("#t-del", root) && ($("#t-del", root).onclick = async () => {
       try { S = await api(`/api/workouts/${encodeURIComponent(w.id)}`, { method: "DELETE" }); } catch (e) { return toast(e.message); }
       closeSheet(); viewToday();
@@ -1612,16 +1629,18 @@ function eatoutList(items) {
 function foodList(items) {
   return `<ul class="list">${items.map(f => `<li class="tap" ${f.id ? `data-food="${f.id}"` : `data-code="${esc(f.code)}"`}><span class="dot ${f.ampel}"></span>
     <div class="bd"><b>${f.fav ? "★ " : ""}${esc(f.name)}</b><div class="meta">${f.brand ? esc(f.brand) + " · " : ""}${Math.round(f.kcal || 0)} kcal/100 g${f.source === "off" && f.id ? " · 📦" : f.source === "custom" ? " · ✏️" : f.source === "recipe" ? " · 🍲 Gericht" : f.source === "eatout" ? " · 🍽️" : ""}</div></div>
-    <span class="val">${f.zero ? `<span class="zero">0 P</span>` : isPoints() ? `${f.points_100} P` : ""}<div class="meta" style="font-weight:400">${f.last_grams ? fmtG(f.last_grams) : "je 100 g"}</div></span></li>`).join("")}</ul>`;
+    <span class="val">${fmtValZero(f.zero, pointsFor(f, f.last_grams || 100), (f.kcal || 0) * (f.last_grams || 100) / 100)}<div class="meta" style="font-weight:400">${f.last_grams ? fmtG(f.last_grams) : "je 100 g"}</div></span></li>`).join("")}</ul>`;
 }
 
 /* ---------- Erfassen: Menge ---------- */
 
-function openAmount(food, meal, entry = null, back = null) {
+// draft: noch nicht gespeicherter Stand, wenn das Blatt nach „Portion merken“ oder dem Bearbeiten der Nährwerte neu aufgeht
+function openAmount(food, meal, entry = null, back = null, draft = null) {
+  const start = draft || entry;
   const portions = [...(food.portions || [])];
   const def = portions[food.source === "eatout" && portions[1] ? 1 : 0];   // Teller: „normal“ statt „klein“
-  let grams = entry ? entry.grams : (food.last_grams || (def ? def.g : 100));
-  let portion = entry ? entry.portion : (food.last_grams ? food.last_portion : (def ? def.name : null));
+  let grams = start ? start.grams : (food.last_grams || (def ? def.g : 100));
+  let portion = start ? start.portion : (food.last_grams ? food.last_portion : (def ? def.name : null));
   let count = 1;
   const multi = portion && /^(\d+(?:,5)?)× (.+)$/.exec(portion);
   if (multi) { count = parseNum(multi[1]); portion = multi[2]; }
@@ -1642,9 +1661,9 @@ function openAmount(food, meal, entry = null, back = null) {
       <div class="stepper" id="stepper" ${portion ? "" : "hidden"}><button class="btn icon small-icon" id="minus">−</button><b id="cnt">${num1.format(count)}</b><button class="btn icon small-icon" id="plus">+</button></div>
       <label class="grow" style="display:block">${decField('class="big" id="grams"', numIn.format(grams))}</label>
       <span class="muted">g</span></div>
-    ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), entry ? entry.meal : meal, false, "mt")}
-    ${entry || S.fasting ? `<div class="grid2 mt">${entry ? `<label class="f"><span>Tag</span><input type="date" id="e-day" value="${entry.day}" max="${S.today}"></label>` : ""}
-      ${S.fasting ? `<label class="f"><span>Uhrzeit</span>${timeField("e-time", time0)}</label>` : ""}</div>` : ""}
+    ${chipGroup("meal", MEALS.map(([k, l, i]) => [k, `${i} ${l}`]), start ? start.meal : meal, false, "mt")}
+    ${entry || S.fasting ? `<div class="grid2 mt">${entry ? `<label class="f"><span>Tag</span><input type="date" id="e-day" value="${start.day}" max="${S.today}"></label>` : ""}
+      ${S.fasting ? `<label class="f"><span>Uhrzeit</span>${timeField("e-time", (draft && draft.time) || time0)}</label>` : ""}</div>` : ""}
     <div class="why" id="why"></div>
     ${food.source === "eatout" ? `<p class="note">Im Zweifel die größere Portion nehmen, Restaurants kochen oft fetter.</p>` : ""}
     <div class="row nowrap mt">${entry ? `<button class="btn danger" id="del">Löschen</button><button class="btn" id="dup">Kopieren</button>` : ""}<button class="btn primary grow" id="save">${entry ? "Speichern" : "Erfassen"}</button></div>
@@ -1700,6 +1719,12 @@ function openAmount(food, meal, entry = null, back = null) {
       return d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= S.today ? d : (entry ? entry.day : (curDay || S.today));
     };
     const label = () => portion ? (count !== 1 ? `${num1.format(count)}× ${portion}` : portion) : null;
+    const current = () => {
+      const t = $("#e-time", root);
+      return { grams, portion: label(), meal: chipVal(root, "meal") || meal, day: target(), time: t && t.value !== time0 ? t.value : null };
+    };
+    // Nach dem Bearbeiten des Lebensmittels zurück zu diesem Eintrag; gelöscht (ohne f): Blatt zu
+    const reopen = d => f => f ? openAmount(f, d.meal, entry, back, d) : closeSheet();
     const withTime = e => {   // Uhrzeit nur mitschicken, wenn sie geändert wurde; false = ungültig
       const el = $("#e-time", root); if (!el) return e;
       const hm = normTime(el.value);
@@ -1749,16 +1774,17 @@ function openAmount(food, meal, entry = null, back = null) {
       catch (err) { toast(err.message); }
     };
     $("#psave", root).onclick = async () => {
-      const name = $("#pname", root).value.trim();
+      const name = $("#pname", root).value.trim().slice(0, 30), d = current();
       if (!name || !(grams > 0)) return toast("Name und Menge angeben");
       const own = (food.portions || []).filter(p => p.name !== name).slice(0, 3);
       try { const f = await api(`/api/foods/${food.id}`, { method: "PUT", body: { portions: [{ name, g: grams }, ...own] } }); food.portions = f.portions; }
       catch (err) { return toast(err.message); }
-      toast("Portion gemerkt"); openAmount(food, chipVal(root, "meal") || meal, entry, back);
+      toast("Portion gemerkt"); openAmount(food, d.meal, entry, back, { ...d, portion: name });
     };
-    $("#edit", root) && ($("#edit", root).onclick = () => openCustom(food, chipVal(root, "meal") || meal));
+    $("#edit", root) && ($("#edit", root).onclick = () => { const d = current(); openCustom(food, d.meal, "", reopen(d)); });
     $("#edit-recipe", root) && ($("#edit-recipe", root).onclick = async () => {
-      try { openRecipe(await api(`/api/recipes/${food.id}`), chipVal(root, "meal") || meal); } catch (e) { toast(e.message); }
+      const d = current();
+      try { openRecipe(await api(`/api/recipes/${food.id}`), d.meal, reopen(d)); } catch (e) { toast(e.message); }
     });
   });
 }
@@ -1882,7 +1908,7 @@ function openRecipe(rec, meal, done = null) {
       if (!items.length) return toast("Mindestens eine Zutat");
       try {
         const f = rec ? await api(`/api/recipes/${rec.id}`, { method: "PUT", body }) : await api("/api/recipes", { method: "POST", body });
-        lists = null; toast("Gericht gespeichert"); done ? done() : openAmount(f, meal);
+        lists = null; toast("Gericht gespeichert"); done ? done(f) : openAmount(f, meal);
       } catch (e) { toast(e.message); }
     };
     $("#r-del", root) && ($("#r-del", root).onclick = async () => {
@@ -2078,7 +2104,7 @@ function showProposals(root, d, meal) {
       ${it.candidates.length ? `${decField(`data-gr="${i}" aria-label="Menge in Gramm"`, numIn.format(it.grams))}<span class="muted">g</span>
         <span class="val" data-pv="${i}"></span>
         <select data-c="${i}" aria-label="Lebensmittel für ${esc(it.label)}">${it.candidates.map((c, k) =>
-          `<option value="${k}">${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""} · ${c.zero ? "0 P" : isPoints() ? c.points_100 + " P" : Math.round(c.kcal) + " kcal"}/100 g</option>`).join("")}</select>
+          `<option value="${k}">${esc(c.name)}${c.brand ? " (" + esc(c.brand) + ")" : ""} · ${fmtVal(c.zero ? 0 : c.points_100, c.kcal)}/100 g</option>`).join("")}</select>
         ${it.candidates[0].id || it.candidates[0].code ? "" : `<div class="meta full">Nährwerte von der KI geschätzt</div>`}`
         : `<div class="meta full">Nichts gefunden zu „${esc(it.search)}“, bitte über die Suche erfassen</div>`}</li>`).join("")}</ul>
     <div class="card" style="text-align:center"><small class="muted">Zusammen</small><div style="font-size:1.6rem;font-weight:600" id="t-sum"></div>
@@ -2241,7 +2267,7 @@ function openCustom(food, meal, hint = "", done = null) {
         const f = editing && food.source === "custom"
           ? await api(`/api/foods/${food.id}`, { method: "PUT", body })
           : await api("/api/foods", { method: "POST", body });
-        lists = null; toast("Gespeichert"); done ? done() : openAmount(f, meal);
+        lists = null; toast("Gespeichert"); done ? done(f) : openAmount(f, meal);
       } catch (err) { toast(err.message); }
     };
     $("#c-del", root) && ($("#c-del", root).onclick = async () => {
@@ -2454,7 +2480,7 @@ function shopRow(it) {
     const f = it.food, extra = [amount(f.serving_g, "Portion"), f.package_g && f.package_g !== f.serving_g ? amount(f.package_g, "Packung") : ""].filter(Boolean).join(" · ");
     return `<li class="tap" data-shop="${esc(it.code)}"><span class="dot ${f.ampel}"></span>
       <div class="bd"><b>${esc(f.name)}</b><div class="meta">${[f.brand ? esc(f.brand) : "", extra].filter(Boolean).join(" · ")}</div></div>
-      <span class="val">${f.zero ? `<span class="zero">0 P</span>` : P ? `${f.points_100} P` : `${Math.round(f.kcal)} kcal`}<div class="meta" style="font-weight:400">je 100 g</div></span></li>`;
+      <span class="val">${fmtValZero(f.zero, f.points_100, f.kcal)}<div class="meta" style="font-weight:400">je 100 g</div></span></li>`;
   }
   const txt = { loading: "wird gesucht …", queued: "kommt gleich …", unknown: "unbekannt – antippen zum Anlegen",
     offline: "nicht erreichbar – antippen für neuen Versuch", invalid: "Barcode ungültig" }[it.status];
@@ -2542,11 +2568,11 @@ function openWeigh() {
       $("#w-label", root).textContent = { weight: "Gewicht in kg", fat: "Körperfett in %", waist: "Bauchumfang in cm" }[v];
       $("#w-val", root).value = v === "weight" && last ? numIn.format(last) : "";
     });
-    $("#w-save", root).onclick = async () => {
+    $("#w-save", root).onclick = () => once("body", async () => {
       try { S = await api("/api/body", { method: "POST", body: { kind: chipVal(root, "kind"), value: $("#w-val", root).value, day: $("#w-day", root).value } }); }
       catch (err) { return toast(err.message); }
       closeSheet(); toast("Gespeichert"); render();
-    };
+    });
   });
 }
 
@@ -3154,10 +3180,11 @@ function goalsForm(o) {
     <div class="card" style="text-align:center" id="g-prev"></div>`;
 }
 function goalsRead(root) {
+  const chipNum = k => { const v = chipVal(root, k); return v == null ? null : +v; };   // „1.375“: nicht parseNum
   return {
     sex: chipVal(root, "sex"), birth_year: +$("#g-by", root).value, height_cm: parseNum($("#g-h", root).value),
     start_weight: parseNum($("#g-sw", root).value), goal_weight: parseNum($("#g-gw", root).value),
-    mode: chipVal(root, "mode"), pace: parseNum(chipVal(root, "pace")), activity: parseNum(chipVal(root, "activity")),
+    mode: chipVal(root, "mode"), pace: chipNum("pace"), activity: chipNum("activity"),
   };
 }
 function bindGoals(root) {

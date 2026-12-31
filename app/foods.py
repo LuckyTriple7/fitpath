@@ -337,6 +337,9 @@ PORTION_RULES = [
     (r"^(gurke|salatgurke) roh", None, [("¼ Gurke", 100)]),
     (r"^gemüsepaprika", None, [("1 Paprika", 160)]),
     (r"^karotte|^möhre", None, [("1 Karotte", 70)]),
+    # 55 g Ei sind rund 17 g Eigelb und 38 g Eiklar (aus Fett und kcal der BLS-Werte gerechnet)
+    (r"^hühnerei eigelb, (roh|gekocht)", None, [("1 Eigelb", 17)]),
+    (r"^hühnerei eiklar, (roh|gekocht)", None, [("1 Eiklar", 38)]),
     (r"^hühnerei.*(roh|gekocht)", None, [("1 Ei (M)", 55), ("2 Eier", 110)]),
     (r"brötchen|semmel|croissant", ("B4", "B5", "D9", "D4"), [("1 Stück", 60)]),
     (r"brezel|laugen", None, [("1 Brezel", 80), ("1 Laugenstange/-brötchen", 70)]),

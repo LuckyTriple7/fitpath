@@ -317,7 +317,7 @@ Uhrzeiten und Zahlen gibt die App unabhängig von der Browsersprache ein: Uhrzei
 | `tools/icons.py` | Baut `icons.svg` aus der Zuordnung `EMOJI_ICON` in `app.js` (Emoji → Lucide-Name), lädt dazu von lucide-static |
 | `seed/bls40.csv.gz` | BLS 4.0 in kompakter Form |
 | `tools/bls_convert.py` | BLS-Excel → Seed (nur lokal, braucht `openpyxl`) |
-| `tests/` | `pytest`: Formel, Budget, Reserve, Trend, Webhook, Gerichte, KI-Erfassung, beide Stile vollständig, API-Durchstich (läuft auch in GitHub Actions vor dem Image-Bau) |
+| `tests/` | `pytest`: Formel, Budget, Reserve, Trend, Webhook, Gerichte, KI-Erfassung, beide Stile vollständig, Rechen- und Speicherlogik aus `app.js` (braucht Node, sonst übersprungen), API-Durchstich (läuft auch in GitHub Actions vor dem Image-Bau) |
 | `.github/workflows/image.yml` | Tests, Image für amd64/arm64 nach ghcr.io, Release bei Tag |
 | `CHANGELOG.md`, `tools/release.py` | Änderungen je Version, Release vorbereiten |
 
