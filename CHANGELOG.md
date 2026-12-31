@@ -6,6 +6,8 @@ Neue Einträge kommen unter „Unveröffentlicht“. `python tools/release.py X.
 
 ## [Unveröffentlicht]
 
+## [0.42.0] – 2026-12-31
+
 ### Hinzugefügt
 - „‹ Zurück zur Suche“ nach dem Antippen eines Lebensmittels, auch mit der Zurück-Taste: Suchwort, Treffer und Position bleiben. Ebenso zurück zu „Eigene Sachen“ und zum Einkauf.
 - Jedes Blatt hat oben ein ✕ und schließt mit Escape.
