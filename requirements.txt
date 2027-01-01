@@ -1,6 +1,6 @@
-fastapi==0.168.3
+fastapi==0.169.1
 uvicorn==0.58.0
-httpx2==2.18.1
+httpx2==2.18.2
 pywebpush==2.5.0
 tzdata==2026.6
 segno==1.6.6
